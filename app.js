@@ -1,4 +1,4 @@
-/* Porcelain stock — app logic (Supabase backend) */
+/* Euro Arab Stock — app logic (Supabase backend) */
 {
 const CFG=window.PORCELAIN_CONFIG||{};
 const $=s=>document.querySelector(s);
@@ -413,8 +413,8 @@ function renderReport(){
   // catch-up box: orders by others since you last looked
   const seen=+(lsGet('porcelain-seen')||0),fresh=(isAdmin||isLead)?orders.filter(o=>+new Date(o.created_at)>seen&&o.user_id!==me.id):[];
   if(fresh.length&&seen){$('#alert').hidden=false;const l=fresh[0];
-    $('#alT').textContent=`${fresh.length} new order${fresh.length>1?'s':''}. Latest: ${l.taken_by} for ${l.customer}, ${when(l.created_at)}.`;document.title=`(${fresh.length}) Porcelain stock`}
-  else{$('#alert').hidden=true;document.title='Porcelain stock';if(!seen)lsSet('porcelain-seen',String(Date.now()))}
+    $('#alT').textContent=`${fresh.length} new order${fresh.length>1?'s':''}. Latest: ${l.taken_by} for ${l.customer}, ${when(l.created_at)}.`;document.title=`(${fresh.length}) Euro Arab Stock`}
+  else{$('#alert').hidden=true;document.title='Euro Arab Stock';if(!seen)lsSet('porcelain-seen',String(Date.now()))}
 }
 $('#rp').addEventListener('change',loadReport);$('#rpt').addEventListener('change',()=>{$('#rpp').value='';renderReport()});$('#rpp').addEventListener('change',renderReport);
 $('#moves').addEventListener('click',async e=>{
@@ -725,7 +725,7 @@ $('#xvF').addEventListener('click',()=>{xvMode='file';xvSheet=0;renderXv()});
 $('#xvL').addEventListener('click',()=>{xvMode='live';xvSheet=0;xvLive=null;renderXv()});
 $('#xvT').addEventListener('click',e=>{const b=e.target.closest('[data-s]');if(!b)return;xvSheet=+b.dataset.s;renderXv()});
 $('#xvDl').addEventListener('click',()=>{
-  if(xvMode==='live'){XLSX.writeFile(xvLive||liveBook(),`Porcelain stock ${new Date().toISOString().slice(0,10)}.xlsx`);return}
+  if(xvMode==='live'){XLSX.writeFile(xvLive||liveBook(),`Euro Arab Stock ${new Date().toISOString().slice(0,10)}.xlsx`);return}
   if(!xvFile)return;const a=document.createElement('a');a.href=URL.createObjectURL(xvFile.__blob);a.download=xvName||'stock.xlsx';document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000)});
 $('#xvUp').addEventListener('change',async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
   $('#xvI').textContent='Uploading '+f.name+'…';
