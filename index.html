@@ -56,11 +56,12 @@ body.staff .own{display:none!important}
   <p>Tiles in and out, counted in cartons and square metres.</p>
   <div class="note" id="note"></div>
   <div class="nrow mgr" id="notifRow" hidden><span id="notifT"></span><button class="btn sm" id="notifB" hidden></button></div>
+  <div class="alert mgr" id="pend" hidden role="status"><b>Waiting for your approval</b><span id="pendT"></span><div class="row" style="margin-top:8px;justify-content:flex-start"><button class="btn pri" id="pendGo">Review</button></div></div>
   <div class="alert mgr" id="alert" hidden role="status"><b>New stock out</b><span id="alT"></span><div class="row" style="margin-top:8px;justify-content:flex-start"><button class="btn pri" id="alGo">See report</button><button class="btn" id="alOk">Mark as seen</button></div></div>
 </header>
 </div>
 <nav class="tabs" id="tabs" aria-label="Sections"><div class="tabsin">
-  <button data-t="stock" class="on">Stock</button><button data-t="report" id="tabRep">Reports</button><button data-t="history" class="own">History</button><button data-t="team" class="own">Team</button>
+  <button data-t="stock" class="on">Stock</button><button data-t="report" id="tabRep">Reports</button><button data-t="history" class="own">History</button><button data-t="team" class="own" id="tabTeam">Team</button>
 </div></nav>
 <div class="wrap" data-sec="stock">
 <p id="scope" style="margin:16px 0 0;font-weight:600"></p>
@@ -238,6 +239,7 @@ body.hascart{padding-bottom:84px}
 .prow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 12px;align-items:center;padding:12px 16px;border-bottom:1px solid var(--line)}.prow:last-child{border-bottom:0}
 .prow small{color:var(--mute)}.prow .acts{flex-wrap:wrap}
 .role{font-size:12px;font-weight:700;padding:2px 8px;border-radius:6px;background:var(--grout);margin-inline-start:6px}.role.a{background:var(--acc);color:#fff}
+.waitbox{border:2px solid var(--acc);border-radius:14px;padding:12px 14px;margin:0 0 14px}.waitbox>b{display:block}.waitbox>small{display:block;color:var(--mute);margin-bottom:6px}
 .swap{margin:6px 0 0;text-align:center;font-size:14px;color:var(--mute)}.lnk{background:none;border:0;padding:0;font:inherit;font-weight:700;color:var(--acc);cursor:pointer;text-decoration:underline}
 </style>
 <div class="login" id="login"><form class="lbox f" id="lf">
@@ -259,7 +261,12 @@ body.hascart{padding-bottom:84px}
   <div class="err" id="se"></div>
   <button class="btn pri">Create account</button>
   <p class="swap">Already have an account? <button type="button" class="lnk" id="toLog">Log in</button></p>
-</form></div>
+</form>
+<div class="lbox f" id="wf" hidden>
+  <div class="lmark"><i></i><i></i><i></i><i></i></div>
+  <h1>Almost ready</h1><p id="wfT">Your account is waiting for the owner to approve it. You can use the app as soon as the owner approves you.</p>
+  <div class="row"><button type="button" class="btn" id="wfOut">Log out</button><button type="button" class="btn pri" id="wfRe">Check again</button></div>
+</div></div>
 <div class="xv" id="xv" hidden>
   <div class="xvh"><h2>Excel sheet</h2>
     <div class="seg"><button id="xvF" class="on">Original file</button><button id="xvL">Live stock</button></div>
@@ -272,6 +279,6 @@ body.hascart{padding-bottom:84px}
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <script src="config.js"></script>
-<script src="app.js?v=18"></script>
+<script src="app.js?v=19"></script>
 </body>
 </html>

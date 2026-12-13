@@ -112,12 +112,21 @@ $('#sf').addEventListener('submit',async e=>{e.preventDefault();if(!sb)return;
   btn.disabled=false;btn.textContent='Create account';
   if(error){er.textContent='Account made. Now log in with your username and password.';$('#lf [name=u]').value=u;$('#toLog').click();return}
   f.reset();$('#sf').hidden=true;$('#lf').hidden=false;boot(data.session)});
+$('#wfOut').addEventListener('click',async()=>{await sb.auth.signOut();location.reload()});
+$('#wfRe').addEventListener('click',()=>location.reload());
+$('#pendGo').addEventListener('click',()=>showSec('team'));
+async function checkPending(){if(!isAdmin)return;
+  const {data}=await sb.from('profiles').select('id,full_name,username').eq('approved',false);const n=(data||[]).length;
+  $('#tabTeam').textContent=n?`Team (${n} new)`:'Team';$('#pend').hidden=!n;
+  if(n)$('#pendT').textContent=`${n} new account${n>1?'s':''}: ${data.map(p=>p.full_name||p.username).join(', ')}. They can't see the stock or take anything out until you approve them.`}
 $('#logout').addEventListener('click',async()=>{await sb.auth.signOut();location.reload()});
 
 async function boot(session){
   $('#login').hidden=true;
   const {data:prof}=await sb.from('profiles').select('*').eq('id',session.user.id).single();
   me={id:session.user.id,...(prof||{})};isAdmin=me.role==='admin';isLead=me.role==='lead';myName=me.full_name||me.username||'';
+  if(!isAdmin&&prof&&prof.approved===false){$('#login').hidden=false;$('#lf').hidden=true;$('#sf').hidden=true;$('#wf').hidden=false;
+    $('#wfT').textContent=`Hi ${myName}, your account is waiting for the owner to approve it. You can use the app as soon as the owner approves you.`;return}
   document.body.classList.toggle('staff',!isAdmin);document.body.classList.toggle('plain',!isAdmin&&!isLead);
   await loadTeams();await loadPrices();
   const tn=teamName(me.team_id);
@@ -132,6 +141,7 @@ async function boot(session){
     render();
   }).subscribe();
   if(!isAdmin&&!isLead){loadReport()}
+  checkPending();
   if(isLead){
     await loadReport();
     sb.channel('orders').on('postgres_changes',{event:'INSERT',schema:'public',table:'orders'},async p=>{
@@ -561,15 +571,16 @@ async function loadTeams(){const {data}=await sb.from('teams').select('*').order
 async function loadTeam(){
   if(!isAdmin)return;
   await loadTeams();
-  const {data,error}=await sb.from('profiles').select('id,username,full_name,role,team_id,created_at').order('created_at');
+  const {data,error}=await sb.from('profiles').select('id,username,full_name,role,team_id,created_at,approved').order('created_at');
   if(error){$('#team').innerHTML=`<p style="color:var(--mute);padding:12px 16px">People list unavailable: ${esc(error.message)}</p>`;return}
-  people=data||[];
+  people=data||[];checkPending();
   $('#teams').innerHTML=teams.length?teams.map(t=>{const m=people.filter(p=>p.team_id===t.id),ld=m.filter(p=>p.role==='lead');
     return `<div class="trow"><div><b>${esc(t.name)}</b><br><small style="color:var(--mute)">${m.length} ${m.length===1?'person':'people'} · team admin: ${ld.length?ld.map(p=>esc(p.full_name||p.username)).join(', '):'<span class="low">none yet</span>'}</small></div>
       <div class="acts"><button class="btn sm" data-tn="${esc(t.id)}">Rename</button><button class="btn sm bout" data-tx="${esc(t.id)}">Delete</button></div></div>`}).join('')
     :'<p style="color:var(--mute);padding:12px 16px">No teams yet. Tap <b>+ New team</b> to make one, then put people in it below.</p>';
   const topt=cur=>`<option value="">No team</option>`+teams.map(t=>`<option value="${esc(t.id)}"${t.id===cur?' selected':''}>${esc(t.name)}</option>`).join('');
-  $('#team').innerHTML=people.map(p=>{const you=p.id===me.id;
+  const waiting=people.filter(p=>p.approved===false);
+  $('#team').innerHTML=(waiting.length?`<div class="waitbox"><b>Waiting for your approval</b><small>Made their own account. They can't see the stock or take anything out until you approve them.</small>${waiting.map(p=>`<div class="prow2"><div><b>${esc(p.full_name||p.username)}</b><br><small style="color:var(--mute)">username: ${esc(p.username)} · signed up ${esc(when(p.created_at))}</small></div><div class="ctl"><button class="btn sm pri" data-tap="${esc(p.id)}">Approve</button><button class="btn sm bout" data-td="${esc(p.id)}">Remove</button></div></div>`).join('')}</div>`:'')+people.filter(p=>p.approved!==false).map(p=>{const you=p.id===me.id;
     return `<div class="prow2" data-pid="${esc(p.id)}"><div><b>${esc(p.full_name||p.username)}</b><span class="rb ${esc(p.role)}">${ROLE_NAME[p.role]||p.role}</span>${p.team_id?`<span class="tm">${esc(teamName(p.team_id))}</span>`:''}<br><small style="color:var(--mute)">Username: ${esc(p.username)}${you?' · you':''}${p.role==='lead'&&!p.team_id?' · <span class="low">pick a team so they can see it</span>':''}</small></div>
       <div class="ctl"><select class="sel" data-role aria-label="Role">${['admin','lead','staff'].map(r=>`<option value="${r}"${r===p.role?' selected':''}>${ROLE_NAME[r]}</option>`).join('')}</select>
       <select class="sel" data-team aria-label="Team">${topt(p.team_id)}</select>
@@ -615,6 +626,7 @@ $('#addPerson').addEventListener('click',()=>{
     catch(err){btn.disabled=false;$('#pe').textContent=errMsg(err)}});
 });
 $('#team').addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.tap){b.disabled=true;b.textContent='Approving…';await setPerson(b.dataset.tap,{approved:true},b);return}
   try{
     if(b.dataset.tp){open(`<h2>New password</h2><form class="f" id="npf"><label>New password<input name="p" required minlength="6" autocomplete="new-password"></label><div class="err" id="npe"></div><div class="row"><button type="button" class="btn" data-close>Cancel</button><button class="btn pri">Save</button></div></form>`);
       $('#npf').addEventListener('submit',async ev=>{ev.preventDefault();try{await team({action:'password',id:b.dataset.tp,password:ev.target.p.value});close()}catch(err){$('#npe').textContent=err.message}});return}
