@@ -61,7 +61,7 @@ body.staff .own{display:none!important}
 </header>
 </div>
 <nav class="tabs" id="tabs" aria-label="Sections"><div class="tabsin">
-  <button data-t="stock" class="on">Stock</button><button data-t="report" id="tabRep">Reports</button><button data-t="history" class="own">History</button><button data-t="team" class="own" id="tabTeam">Team</button>
+  <button data-t="stock" class="on">Stock</button><button data-t="report" id="tabRep">Reports</button><button data-t="history" class="own">History</button><button data-t="team" class="own" id="tabTeam">Companies</button>
 </div></nav>
 <div class="wrap" data-sec="stock">
 <p id="scope" style="margin:16px 0 0;font-weight:600"></p>
@@ -168,18 +168,18 @@ body.plain .mgr{display:none!important}
 <div class="wrap hist" id="repWrap" data-sec="report" hidden>
   <h2 id="repH">Stock out report</h2>
   <p id="repP" style="color:var(--mute);margin:0 0 12px;font-size:14px">Who took what, how many m², and when.</p>
-  <div class="tools"><select id="rpt" class="sel own"><option value="">All teams</option></select><select id="rp" class="sel"><option value="today">Today</option><option value="7" selected>Last 7 days</option><option value="30">Last 30 days</option><option value="all">All time</option></select><select id="rpp" class="sel"><option value="">Everyone</option></select><select id="rps" class="sel" aria-label="Status"><option value="">All orders</option><option value="reserved">🔒 Reserved now</option><option value="delivery">🚚 Deliveries waiting</option><option value="pickup">🏬 Collect from storage</option><option value="done">✓ Delivered / collected</option><option value="expired">⏰ Expired (back in stock)</option></select><button class="btn" id="rpCopy">Copy report</button><button class="btn pri" id="rpPrint" hidden>Print report</button></div>
+  <div class="tools"><select id="rpt" class="sel own"><option value="">All companies</option></select><select id="rp" class="sel"><option value="today">Today</option><option value="7" selected>Last 7 days</option><option value="30">Last 30 days</option><option value="all">All time</option></select><select id="rpp" class="sel"><option value="">Everyone</option></select><select id="rps" class="sel" aria-label="Status"><option value="">All orders</option><option value="reserved">🔒 Reserved now</option><option value="delivery">🚚 Deliveries waiting</option><option value="pickup">🏬 Collect from storage</option><option value="done">✓ Delivered / collected</option><option value="expired">⏰ Expired (back in stock)</option></select><button class="btn" id="rpCopy">Copy report</button><button class="btn pri" id="rpPrint" hidden>Print report</button></div>
   <div class="stats" id="rpSum"></div>
   <div id="rpPeople"></div>
   <div id="moves" class="ledger" style="padding:4px 0"></div>
 </div>
 <div class="wrap hist own" id="teamWrap" data-sec="team" hidden>
-  <h2>Teams</h2>
-  <p style="color:var(--mute);margin:0 0 12px;font-size:14px">Split your people into teams. Each team can have a team admin who sees only that team's stock-outs.</p>
-  <div class="tools"><button class="btn pri" id="addTeam">+ New team</button></div>
+  <h2>Companies</h2>
+  <p style="color:var(--mute);margin:0 0 12px;font-size:14px">Put your people into companies. Each company can have a company admin who sees only that company's stock-outs.</p>
+  <div class="tools"><button class="btn pri" id="addTeam">+ New company</button></div>
   <div id="teams" class="ledger" style="padding:4px 0;margin-bottom:26px"></div>
   <h2>People</h2>
-  <div class="roles"><div><b>Owner admin</b>Controls everything: tiles, stock, all reports, history, teams and people.</div><div><b>Team admin</b>Takes stock out and sees only their own team's stock-outs. Gets notified for their team.</div><div><b>Staff</b>Takes stock out and sees only what they took themselves.</div></div>
+  <div class="roles"><div><b>Owner admin</b>Controls everything: tiles, stock, all reports, history, companies and people.</div><div><b>Company admin</b>Takes stock out and sees only their own company's stock-outs. Gets notified for their company.</div><div><b>Staff</b>Takes stock out and sees only what they took themselves.</div></div>
   <div class="tools"><button class="btn pri" id="addPerson">+ Add person</button></div>
   <div id="team" class="ledger" style="padding:4px 0"></div>
 </div>
@@ -241,7 +241,7 @@ body.hascart{padding-bottom:84px}
 .prow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 12px;align-items:center;padding:12px 16px;border-bottom:1px solid var(--line)}.prow:last-child{border-bottom:0}
 .prow small{color:var(--mute)}.prow .acts{flex-wrap:wrap}
 .role{font-size:12px;font-weight:700;padding:2px 8px;border-radius:6px;background:var(--grout);margin-inline-start:6px}.role.a{background:var(--acc);color:#fff}
-.waitbox{border:2px solid var(--acc);border-radius:14px;padding:12px 14px;margin:0 0 14px}.waitbox>b{display:block}.waitbox>small{display:block;color:var(--mute);margin-bottom:6px}
+.waitbox{scroll-margin-top:80px;border:2px solid var(--acc);border-radius:14px;padding:12px 14px;margin:0 0 14px}.waitbox .asked{display:inline-block;margin-top:4px;font-size:13px;background:var(--grout);padding:2px 8px;border-radius:6px}.waitbox>b{display:block}.waitbox>small{display:block;color:var(--mute);margin-bottom:6px}
 .lbox[hidden]{display:none!important}
 @media (max-width:480px){.login .lbox{padding:20px 16px;border-radius:14px}.login .lbox h1{font-size:25px}.login .lbox p{margin-bottom:12px}.login .lmark{display:none}.login{padding:10px}}
 .swap{display:grid;gap:6px;margin:10px 0 0;padding-top:12px;border-top:1px solid var(--line);text-align:center;font-size:14px;color:var(--mute)}.swap .btn{width:100%;min-height:46px;font-size:16px}.lnk{background:none;border:0;padding:0;font:inherit;font-weight:700;color:var(--acc);cursor:pointer;text-decoration:underline}
@@ -257,8 +257,9 @@ body.hascart{padding-bottom:84px}
 </form>
 <form class="lbox f" id="sf" hidden>
   <div class="lmark"><i></i><i></i><i></i><i></i></div>
-  <h1>Create account</h1><p>New accounts join as staff. The owner can move you to a team later.</p>
+  <h1>Create account</h1><p>New accounts join as staff. Tell us your company; the owner checks it and approves you.</p>
   <label>Your full name<input name="n" autocomplete="name" required maxlength="60"></label>
+  <label>Your company<input name="c" required maxlength="80" autocomplete="organization" placeholder="The company you work for"></label>
   <label>Username<input name="u" autocomplete="username" autocapitalize="none" required maxlength="30" placeholder="e.g. ahmed.ali"><small style="color:var(--mute)">English letters or numbers, no spaces. You log in with this.</small></label>
   <label>Password<input name="p" type="password" autocomplete="new-password" required minlength="6"></label>
   <label>Password again<input name="p2" type="password" autocomplete="new-password" required minlength="6"></label>
@@ -283,6 +284,6 @@ body.hascart{padding-bottom:84px}
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <script src="config.js"></script>
-<script src="app.js?v=21"></script>
+<script src="app.js?v=22"></script>
 </body>
 </html>

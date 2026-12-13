@@ -12,7 +12,7 @@ const COLORS=['#d9d4cc','#b9b3aa','#8e8a85','#e9e6df','#c7b299','#6e6a66','#a8b4
 const DOMAIN='porcelain.example.com';
 
 let sb=null,me=null,isAdmin=false,isLead=false,myName='',teams=[],people=[];
-const ROLE_NAME={admin:'Owner admin',lead:'Team admin',staff:'Staff'};
+const ROLE_NAME={admin:'Owner admin',lead:'Company admin',staff:'Staff'};
 const teamName=id=>(teams.find(t=>t.id===id)||{}).name||'';
 let prices={},linePrice={},papers={};
 const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
@@ -105,13 +105,14 @@ $('#lf').addEventListener('submit',async e=>{e.preventDefault();if(!sb)return;
 $('#toSign').addEventListener('click',()=>{fromLogin=true;location.hash='signup'});
 $('#toLog').addEventListener('click',()=>{if(fromLogin){fromLogin=false;history.back()}else{history.replaceState(null,'',location.pathname+location.search);authView()}});
 $('#sf').addEventListener('submit',async e=>{e.preventDefault();if(!sb)return;
-  const f=e.target,n=clean(f.n.value),u=clean(f.u.value).toLowerCase(),btn=f.querySelector('.btn.pri'),er=$('#se');er.textContent='';
+  const f=e.target,n=clean(f.n.value),c=clean(f.c.value),u=clean(f.u.value).toLowerCase(),btn=f.querySelector('.btn.pri'),er=$('#se');er.textContent='';
   if(n.length<2){er.textContent='Write your full name.';return}
+  if(c.length<2){er.textContent='Write the company you work for.';return}
   if(!/^[a-z0-9._-]{2,30}$/.test(u)){er.textContent='Username: 2 to 30 English letters or numbers, no spaces.';return}
   if(f.p.value.length<6){er.textContent='Password must be at least 6 characters.';return}
   if(f.p.value!==f.p2.value){er.textContent='The two passwords are not the same.';return}
   btn.disabled=true;btn.textContent='Creating…';
-  const {data:r,error:fe}=await sb.functions.invoke('team',{body:{action:'signup',username:u,full_name:n,password:f.p.value}});
+  const {data:r,error:fe}=await sb.functions.invoke('team',{body:{action:'signup',username:u,full_name:n,company:c,password:f.p.value}});
   let msg=r&&r.error;if(fe&&!msg){try{msg=(await fe.context.json()).error}catch(x){msg=fe.message}}
   if(msg){btn.disabled=false;btn.textContent='Create account';er.textContent=msg;return}
   const {data,error}=await sb.auth.signInWithPassword({email:`${u}@${DOMAIN}`,password:f.p.value});
@@ -120,10 +121,11 @@ $('#sf').addEventListener('submit',async e=>{e.preventDefault();if(!sb)return;
   f.reset();history.replaceState(null,'',location.pathname+location.search);fromLogin=false;$('#sf').hidden=true;$('#lf').hidden=false;boot(data.session)});
 $('#wfOut').addEventListener('click',async()=>{await sb.auth.signOut();location.reload()});
 $('#wfRe').addEventListener('click',()=>location.reload());
-$('#pendGo').addEventListener('click',()=>showSec('team'));
+let goWait=false;
+$('#pendGo').addEventListener('click',()=>{goWait=true;showSec('team')});
 async function checkPending(){if(!isAdmin)return;
   const {data}=await sb.from('profiles').select('id,full_name,username').eq('approved',false);const n=(data||[]).length;
-  $('#tabTeam').textContent=n?`Team (${n} new)`:'Team';$('#pend').hidden=!n;
+  $('#tabTeam').textContent=n?`Companies (${n})`:'Companies';$('#pend').hidden=!n;
   if(n)$('#pendT').textContent=`${n} new account${n>1?'s':''}: ${data.map(p=>p.full_name||p.username).join(', ')}. They can't see the stock or take anything out until you approve them.`}
 $('#logout').addEventListener('click',async()=>{await sb.auth.signOut();location.reload()});
 
@@ -137,9 +139,9 @@ async function boot(session){
   await loadTeams();await loadPrices();
   const tn=teamName(me.team_id);
   $('#who').textContent=`${myName||session.user.email} · ${ROLE_NAME[me.role]||'Staff'}${tn?' · '+tn:''}`;
-  $('#tabRep').textContent=isAdmin?'Reports':isLead?'Team report':'My stock outs';
-  $('#repH').textContent=isAdmin?'Stock out report':isLead?`${tn||'Team'} report`:'My stock outs';
-  $('#repP').textContent=isAdmin?'Everyone, every team. Who took what, how many m², and when.':isLead?(tn?`Only ${tn}. Who in your team took what, how many m², and when.`:'You are not in a team yet, so you only see your own stock-outs. Ask the owner to put you in a team.'):'Only what you took out yourself.';
+  $('#tabRep').textContent=isAdmin?'Reports':isLead?'Company report':'My stock outs';
+  $('#repH').textContent=isAdmin?'Stock out report':isLead?`${tn||'Company'} report`:'My stock outs';
+  $('#repP').textContent=isAdmin?'Everyone, every company. Who took what, how many m², and when.':isLead?(tn?`Only ${tn}. Who in your company took what, how many m², and when.`:'You are not in a company yet, so you only see your own stock-outs. Ask the owner to put you in a company.'):'Only what you took out yourself.';
   await loadProducts();
   sb.channel('stock').on('postgres_changes',{event:'*',schema:'public',table:'products'},p=>{
     if(p.eventType==='DELETE'){products=products.filter(x=>x.id!==p.old.id)}
@@ -421,7 +423,7 @@ function orderGroups(){const who=$('#rpp').value;
   return orders.filter(o=>teamOk(o)&&stOk(o)&&(!who||clean(o.taken_by).toLowerCase()===who)).map(o=>({...o,items:(o.order_items||[]).filter(i=>o.state==='expired'||!i.undone)})).filter(o=>o.items.length)}
 function renderReport(){
   if(!me)return;
-  if(isAdmin){const ct=$('#rpt').value;$('#rpt').innerHTML='<option value="">All teams</option>'+teams.map(t=>`<option value="${esc(t.id)}"${t.id===ct?' selected':''}>${esc(t.name)}</option>`).join('')+`<option value="none"${ct==='none'?' selected':''}>No team</option>`;$('#rpt').hidden=!teams.length}
+  if(isAdmin){const ct=$('#rpt').value;$('#rpt').innerHTML='<option value="">All companies</option>'+teams.map(t=>`<option value="${esc(t.id)}"${t.id===ct?' selected':''}>${esc(t.name)}</option>`).join('')+`<option value="none"${ct==='none'?' selected':''}>No company</option>`;$('#rpt').hidden=!teams.length}
   const names=[...new Set(orders.filter(teamOk).map(o=>clean(o.taken_by).toLowerCase()).filter(Boolean))].sort(),cur=$('#rpp').value;
   $('#rpp').hidden=!isAdmin&&!isLead;
   $('#rpp').innerHTML='<option value="">Everyone</option>'+names.map(n=>`<option value="${esc(n)}"${n===cur?' selected':''}>${esc(n)}</option>`).join('');
@@ -432,8 +434,8 @@ function renderReport(){
   const byP={};rows.forEach(w=>{const k=clean(w.by)||'No name';byP[k]=byP[k]||{s:0,a:0};byP[k].s+=num(w.sqm);byP[k].a+=w.lp?w.lp.a:0});
   const mx=Math.max(1,...Object.values(byP).map(v=>v.s));
   let teamHtml='';
-  if(isAdmin&&!$('#rpt').value&&teams.length){const byT={};rows.forEach(w=>{const k=w.team?teamName(w.team)||'Team':'No team';byT[k]=byT[k]||{s:0,a:0};byT[k].s+=num(w.sqm);byT[k].a+=w.lp?w.lp.a:0});
-    teamHtml='<div class="tsum"><b>By team</b>'+Object.entries(byT).sort((a,b)=>b[1].a-a[1].a).map(([n,v])=>`<div><span>${esc(n)}</span><span>${f2(v.s)} m²</span><b>${money(v.a)}</b></div>`).join('')+'</div>'}
+  if(isAdmin&&!$('#rpt').value&&teams.length){const byT={};rows.forEach(w=>{const k=w.team?teamName(w.team)||'Company':'No company';byT[k]=byT[k]||{s:0,a:0};byT[k].s+=num(w.sqm);byT[k].a+=w.lp?w.lp.a:0});
+    teamHtml='<div class="tsum"><b>By company</b>'+Object.entries(byT).sort((a,b)=>b[1].a-a[1].a).map(([n,v])=>`<div><span>${esc(n)}</span><span>${f2(v.s)} m²</span><b>${money(v.a)}</b></div>`).join('')+'</div>'}
   $('#rpPeople').innerHTML=teamHtml+Object.entries(byP).sort((a,b)=>b[1].s-a[1].s).map(([n,v])=>`<div class="pp"><span>${esc(n)}</span><i><s style="width:${Math.max(2,v.s/mx*100)}%"></s></i><b>${f2(v.s)} m²${SP?`<small class="pv">${money(v.a)}</small>`:''}</b></div>`).join('');
   $('#moves').innerHTML=gs.length?gs.slice(0,300).map((o,gix)=>{const s=o.items.reduce((a,w)=>a+num(w.sqm),0),b=o.items.reduce((a,w)=>a+num(w.boxes),0),ov=o.items.reduce((a,w)=>a+(linePrice[w.id]?linePrice[w.id].a:0),0);
     return `<div class="ord"><div class="ordh"><div><b>${esc(o.taken_by)||'No name'}</b> → ${esc(o.customer)||'—'}${o.phone||o.address?`<br><small class="cust">${o.phone?'☎ '+esc(o.phone):''}${o.phone&&o.address?' · ':''}${esc(o.address||'')}</small>`:''}<br><small>${esc(when(o.created_at))} · order ${esc(code(o.code))}${isAdmin&&o.team_id&&teamName(o.team_id)?' · '+esc(teamName(o.team_id)):''}${o.note?' · '+esc(o.note):''}</small></div>
@@ -573,24 +575,27 @@ $('#hist').addEventListener('click',async e=>{
 
 // ---------- team (admins) ----------
 async function team(body){const {data,error}=await sb.functions.invoke('team',{body});if(error){let m=error.message;try{m=(await error.context.json()).error||m}catch(x){}throw new Error(m)}if(data&&data.error)throw new Error(data.error);return data}
+// pre-select the company whose name matches what they typed (the owner can still change it)
+const guessCo=t=>{const k=clean(t||'').toLowerCase();if(!k)return '';const m=teams.find(x=>x.name.toLowerCase()===k)||teams.find(x=>x.name.toLowerCase().includes(k)||k.includes(x.name.toLowerCase()));return m?m.id:''};
 async function loadTeams(){const {data}=await sb.from('teams').select('*').order('name');teams=data||[]}
 async function loadTeam(){
   if(!isAdmin)return;
   await loadTeams();
-  const {data,error}=await sb.from('profiles').select('id,username,full_name,role,team_id,created_at,approved').order('created_at');
+  const {data,error}=await sb.from('profiles').select('id,username,full_name,role,team_id,created_at,approved,asked_company').order('created_at');
   if(error){$('#team').innerHTML=`<p style="color:var(--mute);padding:12px 16px">People list unavailable: ${esc(error.message)}</p>`;return}
   people=data||[];checkPending();
   $('#teams').innerHTML=teams.length?teams.map(t=>{const m=people.filter(p=>p.team_id===t.id),ld=m.filter(p=>p.role==='lead');
-    return `<div class="trow"><div><b>${esc(t.name)}</b><br><small style="color:var(--mute)">${m.length} ${m.length===1?'person':'people'} · team admin: ${ld.length?ld.map(p=>esc(p.full_name||p.username)).join(', '):'<span class="low">none yet</span>'}</small></div>
+    return `<div class="trow"><div><b>${esc(t.name)}</b><br><small style="color:var(--mute)">${m.length} ${m.length===1?'person':'people'} · company admin: ${ld.length?ld.map(p=>esc(p.full_name||p.username)).join(', '):'<span class="low">none yet</span>'}</small></div>
       <div class="acts"><button class="btn sm" data-tn="${esc(t.id)}">Rename</button><button class="btn sm bout" data-tx="${esc(t.id)}">Delete</button></div></div>`}).join('')
-    :'<p style="color:var(--mute);padding:12px 16px">No teams yet. Tap <b>+ New team</b> to make one, then put people in it below.</p>';
-  const topt=cur=>`<option value="">No team</option>`+teams.map(t=>`<option value="${esc(t.id)}"${t.id===cur?' selected':''}>${esc(t.name)}</option>`).join('');
+    :'<p style="color:var(--mute);padding:12px 16px">No companies yet. Tap <b>+ New company</b> to make one, then put people in it below.</p>';
+  const topt=cur=>`<option value="">No company</option>`+teams.map(t=>`<option value="${esc(t.id)}"${t.id===cur?' selected':''}>${esc(t.name)}</option>`).join('');
   const waiting=people.filter(p=>p.approved===false);
-  $('#team').innerHTML=(waiting.length?`<div class="waitbox"><b>Waiting for your approval</b><small>Made their own account. They can't see the stock or take anything out until you approve them.</small>${waiting.map(p=>`<div class="prow2"><div><b>${esc(p.full_name||p.username)}</b><br><small style="color:var(--mute)">username: ${esc(p.username)} · signed up ${esc(when(p.created_at))}</small></div><div class="ctl"><button class="btn sm pri" data-tap="${esc(p.id)}">Approve</button><button class="btn sm bout" data-td="${esc(p.id)}">Remove</button></div></div>`).join('')}</div>`:'')+people.filter(p=>p.approved!==false).map(p=>{const you=p.id===me.id;
-    return `<div class="prow2" data-pid="${esc(p.id)}"><div><b>${esc(p.full_name||p.username)}</b><span class="rb ${esc(p.role)}">${ROLE_NAME[p.role]||p.role}</span>${p.team_id?`<span class="tm">${esc(teamName(p.team_id))}</span>`:''}<br><small style="color:var(--mute)">Username: ${esc(p.username)}${you?' · you':''}${p.role==='lead'&&!p.team_id?' · <span class="low">pick a team so they can see it</span>':''}</small></div>
+  $('#team').innerHTML=(waiting.length?`<div class="waitbox"><b>Waiting for your approval</b><small>Made their own account. Pick their company, then approve. Until then they can't see the stock or take anything out.</small>${waiting.map(p=>`<div class="prow2" data-wid="${esc(p.id)}"><div><b>${esc(p.full_name||p.username)}</b><br><small style="color:var(--mute)">username: ${esc(p.username)} · signed up ${esc(when(p.created_at))}</small>${p.asked_company?`<br><span class="asked">Says their company: <b>${esc(p.asked_company)}</b></span>`:''}</div><div class="ctl"><select class="sel" data-wco aria-label="Put in company">${`<option value="">No company</option>`+teams.map(t=>`<option value="${esc(t.id)}"${guessCo(p.asked_company)===t.id?' selected':''}>${esc(t.name)}</option>`).join('')}</select><button class="btn sm pri" data-tap="${esc(p.id)}">Approve</button><button class="btn sm bout" data-td="${esc(p.id)}">Remove</button></div></div>`).join('')}</div>`:'')+people.filter(p=>p.approved!==false).map(p=>{const you=p.id===me.id;
+    return `<div class="prow2" data-pid="${esc(p.id)}"><div><b>${esc(p.full_name||p.username)}</b><span class="rb ${esc(p.role)}">${ROLE_NAME[p.role]||p.role}</span>${p.team_id?`<span class="tm">${esc(teamName(p.team_id))}</span>`:''}<br><small style="color:var(--mute)">Username: ${esc(p.username)}${you?' · you':''}${p.role==='lead'&&!p.team_id?' · <span class="low">pick a company so they can see it</span>':''}</small></div>
       <div class="ctl"><select class="sel" data-role aria-label="Role">${['admin','lead','staff'].map(r=>`<option value="${r}"${r===p.role?' selected':''}>${ROLE_NAME[r]}</option>`).join('')}</select>
       <select class="sel" data-team aria-label="Team">${topt(p.team_id)}</select>
       ${you?'':`<button class="btn sm" data-tp="${esc(p.id)}">New password</button><button class="btn sm bout" data-td="${esc(p.id)}">Remove</button>`}</div></div>`}).join('');
+  if(goWait){goWait=false;const w=document.querySelector('.waitbox');if(w)w.scrollIntoView({behavior:'smooth',block:'start'})}
 }
 async function setPerson(id,patch,sel){
   sel.disabled=true;const {error}=await sb.from('profiles').update(patch).eq('id',id);sel.disabled=false;
@@ -602,10 +607,10 @@ $('#team').addEventListener('change',e=>{const row=e.target.closest('[data-pid]'
   if(e.target.matches('[data-role]'))setPerson(id,{role:e.target.value},e.target);
   if(e.target.matches('[data-team]'))setPerson(id,{team_id:e.target.value||null},e.target)});
 function teamDialog(t){
-  open(`<h2>${t?'Rename team':'New team'}</h2><form class="f" id="tf"><label>Team name<input name="n" required value="${esc(t?t.name:'')}" placeholder="e.g. Showroom, Warehouse, Sales team 1"></label><div class="err" id="te"></div><div class="row"><button type="button" class="btn" data-close>Cancel</button><button class="btn pri">Save</button></div></form>`);
+  open(`<h2>${t?'Rename company':'New company'}</h2><form class="f" id="tf"><label>Company name<input name="n" required value="${esc(t?t.name:'')}" placeholder="e.g. Euro Arab, Ceramica Cleopatra, Showroom"></label><div class="err" id="te"></div><div class="row"><button type="button" class="btn" data-close>Cancel</button><button class="btn pri">Save</button></div></form>`);
   $('#tf').addEventListener('submit',async e=>{e.preventDefault();const n=clean(e.target.n.value);if(!n)return;
     const {error}=t?await sb.from('teams').update({name:n}).eq('id',t.id):await sb.from('teams').insert({name:n});
-    if(error){$('#te').textContent=/duplicate|unique/i.test(error.message)?'There is already a team with that name.':error.message;return}
+    if(error){$('#te').textContent=/duplicate|unique/i.test(error.message)?'There is already a company with that name.':error.message;return}
     close();loadTeam()});
 }
 $('#addTeam').addEventListener('click',()=>teamDialog());
@@ -618,21 +623,21 @@ $('#addPerson').addEventListener('click',()=>{
   open(`<h2>Add person</h2><form class="f" id="pf">
     <label>Name<input name="full_name" required placeholder="e.g. Karim Hassan"></label>
     <div class="two"><label>Username (for logging in)<input name="username" required autocapitalize="none" placeholder="karim"></label><label>Password<input name="password" required minlength="6" autocomplete="new-password"></label></div>
-    <label>Role<select name="role"><option value="staff">Staff — takes stock out, sees only their own</option><option value="lead">Team admin — sees only their team's stock-outs</option><option value="admin">Owner admin — controls everything</option></select></label>
-    <label>Team<select name="team"><option value="">No team</option>${teams.map(t=>`<option value="${esc(t.id)}">${esc(t.name)}</option>`).join('')}</select></label>
+    <label>Role<select name="role"><option value="staff">Staff — takes stock out, sees only their own</option><option value="lead">Company admin — sees only their company's stock-outs</option><option value="admin">Owner admin — controls everything</option></select></label>
+    <label>Company<select name="team"><option value="">No company</option>${teams.map(t=>`<option value="${esc(t.id)}">${esc(t.name)}</option>`).join('')}</select></label>
     <div class="err" id="pe"></div><div class="row"><button type="button" class="btn" data-close>Cancel</button><button class="btn pri">Add</button></div></form>`);
   $('#pf').addEventListener('submit',async e=>{e.preventDefault();const f=e.target,btn=f.querySelector('.pri');
-    if(f.role.value==='lead'&&!f.team.value){$('#pe').textContent='Pick the team this team admin looks after.';return}
+    if(f.role.value==='lead'&&!f.team.value){$('#pe').textContent='Pick the company this company admin looks after.';return}
     btn.disabled=true;const un=clean(f.username.value).toLowerCase();
     try{const r=await team({action:'create',full_name:clean(f.full_name.value),username:un,password:f.password.value,role:f.role.value==='admin'?'admin':'staff'});
       let id=r&&(r.id||(r.user&&r.user.id));
       if(!id){const {data}=await sb.from('profiles').select('id').eq('username',un).maybeSingle();id=data&&data.id}
       if(id){const {error}=await sb.from('profiles').update({role:f.role.value,team_id:f.team.value||null}).eq('id',id);if(error)throw error}
-      open(`<h2>Added</h2><p>Give them these to log in:</p><div class="calc">Username: <b>${esc(un)}</b><br>Password: <b>${esc(f.password.value)}</b><br>Role: <b>${ROLE_NAME[f.role.value]}</b>${f.team.value?`<br>Team: <b>${esc(teamName(f.team.value))}</b>`:''}</div><div class="row"><button class="btn pri" data-close>Done</button></div>`);loadTeam()}
+      open(`<h2>Added</h2><p>Give them these to log in:</p><div class="calc">Username: <b>${esc(un)}</b><br>Password: <b>${esc(f.password.value)}</b><br>Role: <b>${ROLE_NAME[f.role.value]}</b>${f.team.value?`<br>Company: <b>${esc(teamName(f.team.value))}</b>`:''}</div><div class="row"><button class="btn pri" data-close>Done</button></div>`);loadTeam()}
     catch(err){btn.disabled=false;$('#pe').textContent=errMsg(err)}});
 });
 $('#team').addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;
-  if(b.dataset.tap){b.disabled=true;b.textContent='Approving…';await setPerson(b.dataset.tap,{approved:true},b);return}
+  if(b.dataset.tap){const co=b.closest('[data-wid]')?.querySelector('[data-wco]')?.value||null;b.disabled=true;b.textContent='Approving…';await setPerson(b.dataset.tap,{approved:true,team_id:co},b);return}
   try{
     if(b.dataset.tp){open(`<h2>New password</h2><form class="f" id="npf"><label>New password<input name="p" required minlength="6" autocomplete="new-password"></label><div class="err" id="npe"></div><div class="row"><button type="button" class="btn" data-close>Cancel</button><button class="btn pri">Save</button></div></form>`);
       $('#npf').addEventListener('submit',async ev=>{ev.preventDefault();try{await team({action:'password',id:b.dataset.tp,password:ev.target.p.value});close()}catch(err){$('#npe').textContent=err.message}});return}
