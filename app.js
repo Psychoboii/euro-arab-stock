@@ -89,15 +89,21 @@ if(!CFG.url||!CFG.anonKey||/PASTE/.test(CFG.url+CFG.anonKey)){
   sb.auth.getSession().then(({data})=>data.session?boot(data.session):showLogin());
   sb.auth.onAuthStateChange((ev,session)=>{if(ev==='SIGNED_OUT')showLogin()});
 }
-function showLogin(){$('#login').hidden=false;setTimeout(()=>$('#lf [name=u]')?.focus(),50)}
+function showLogin(){$('#login').hidden=false;authView()}
+// the sign-up form is its own page: address ends in #signup, the phone's back button returns to log in
+let fromLogin=false;
+function authView(){if($('#login').hidden||!$('#wf').hidden)return;const su=location.hash==='#signup';
+  $('#lf').hidden=su;$('#sf').hidden=!su;document.title=su?'Create account · Euro Arab Stock':'Euro Arab Stock';$('#login').scrollTop=0;
+  setTimeout(()=>(su?$('#sf [name=n]'):$('#lf [name=u]'))?.focus(),50)}
+window.addEventListener('hashchange',authView);
 $('#lf').addEventListener('submit',async e=>{e.preventDefault();if(!sb)return;
   const f=e.target,u=clean(f.u.value).toLowerCase(),btn=f.querySelector('.btn');
   const email=u.includes('@')?u:`${u}@${DOMAIN}`;btn.disabled=true;$('#le').textContent='';
   const {data,error}=await sb.auth.signInWithPassword({email,password:f.p.value});
   btn.disabled=false;if(error){$('#le').textContent=/invalid/i.test(error.message)?'Wrong username or password.':error.message;return}
   f.p.value='';boot(data.session)});
-$('#toSign').addEventListener('click',()=>{$('#lf').hidden=true;$('#sf').hidden=false;$('#sf [name=n]').focus()});
-$('#toLog').addEventListener('click',()=>{$('#sf').hidden=true;$('#lf').hidden=false;$('#lf [name=u]').focus()});
+$('#toSign').addEventListener('click',()=>{fromLogin=true;location.hash='signup'});
+$('#toLog').addEventListener('click',()=>{if(fromLogin){fromLogin=false;history.back()}else{history.replaceState(null,'',location.pathname+location.search);authView()}});
 $('#sf').addEventListener('submit',async e=>{e.preventDefault();if(!sb)return;
   const f=e.target,n=clean(f.n.value),u=clean(f.u.value).toLowerCase(),btn=f.querySelector('.btn.pri'),er=$('#se');er.textContent='';
   if(n.length<2){er.textContent='Write your full name.';return}
@@ -111,7 +117,7 @@ $('#sf').addEventListener('submit',async e=>{e.preventDefault();if(!sb)return;
   const {data,error}=await sb.auth.signInWithPassword({email:`${u}@${DOMAIN}`,password:f.p.value});
   btn.disabled=false;btn.textContent='Create account';
   if(error){er.textContent='Account made. Now log in with your username and password.';$('#lf [name=u]').value=u;$('#toLog').click();return}
-  f.reset();$('#sf').hidden=true;$('#lf').hidden=false;boot(data.session)});
+  f.reset();history.replaceState(null,'',location.pathname+location.search);fromLogin=false;$('#sf').hidden=true;$('#lf').hidden=false;boot(data.session)});
 $('#wfOut').addEventListener('click',async()=>{await sb.auth.signOut();location.reload()});
 $('#wfRe').addEventListener('click',()=>location.reload());
 $('#pendGo').addEventListener('click',()=>showSec('team'));
@@ -217,7 +223,7 @@ function showSec(t,quiet){
   if(!quiet){if(t==='report')loadReport();else if(isAdmin&&t==='history')loadHistory();else if(isAdmin&&t==='team')loadTeam()}
 }
 $('#tabs').addEventListener('click',e=>{const b=e.target.closest('[data-t]');if(b)showSec(b.dataset.t)});
-window.addEventListener('hashchange',()=>showSec(fromHash()));
+window.addEventListener('hashchange',()=>{if(me&&location.hash!=='#signup')showSec(fromHash())});
 
 // ---------- dialogs ----------
 const ov=$('#ov'),dlg=$('#dlg');
