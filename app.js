@@ -96,6 +96,22 @@ $('#lf').addEventListener('submit',async e=>{e.preventDefault();if(!sb)return;
   const {data,error}=await sb.auth.signInWithPassword({email,password:f.p.value});
   btn.disabled=false;if(error){$('#le').textContent=/invalid/i.test(error.message)?'Wrong username or password.':error.message;return}
   f.p.value='';boot(data.session)});
+$('#toSign').addEventListener('click',()=>{$('#lf').hidden=true;$('#sf').hidden=false;$('#sf [name=n]').focus()});
+$('#toLog').addEventListener('click',()=>{$('#sf').hidden=true;$('#lf').hidden=false;$('#lf [name=u]').focus()});
+$('#sf').addEventListener('submit',async e=>{e.preventDefault();if(!sb)return;
+  const f=e.target,n=clean(f.n.value),u=clean(f.u.value).toLowerCase(),btn=f.querySelector('.btn.pri'),er=$('#se');er.textContent='';
+  if(n.length<2){er.textContent='Write your full name.';return}
+  if(!/^[a-z0-9._-]{2,30}$/.test(u)){er.textContent='Username: 2 to 30 English letters or numbers, no spaces.';return}
+  if(f.p.value.length<6){er.textContent='Password must be at least 6 characters.';return}
+  if(f.p.value!==f.p2.value){er.textContent='The two passwords are not the same.';return}
+  btn.disabled=true;btn.textContent='Creating…';
+  const {data:r,error:fe}=await sb.functions.invoke('team',{body:{action:'signup',username:u,full_name:n,password:f.p.value}});
+  let msg=r&&r.error;if(fe&&!msg){try{msg=(await fe.context.json()).error}catch(x){msg=fe.message}}
+  if(msg){btn.disabled=false;btn.textContent='Create account';er.textContent=msg;return}
+  const {data,error}=await sb.auth.signInWithPassword({email:`${u}@${DOMAIN}`,password:f.p.value});
+  btn.disabled=false;btn.textContent='Create account';
+  if(error){er.textContent='Account made. Now log in with your username and password.';$('#lf [name=u]').value=u;$('#toLog').click();return}
+  f.reset();$('#sf').hidden=true;$('#lf').hidden=false;boot(data.session)});
 $('#logout').addEventListener('click',async()=>{await sb.auth.signOut();location.reload()});
 
 async function boot(session){
