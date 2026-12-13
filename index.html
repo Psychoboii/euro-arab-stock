@@ -231,7 +231,9 @@ body.hascart{padding-bottom:84px}
 
 
 <style>
-.login{position:fixed;inset:0;z-index:20;background:var(--bg);display:grid;place-items:center;padding:20px}
+.login{position:fixed;inset:0;z-index:20;background:var(--bg);display:flex;flex-direction:column;align-items:center;padding:16px;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
+.login>.lbox{margin:auto 0;flex-shrink:0}
+
 .login[hidden]{display:none}
 .lbox{width:min(400px,100%);background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:28px 24px}
 .lbox h1{font-size:30px;margin:0 0 4px;font-weight:800}.lbox p{margin:0 0 18px;color:var(--mute)}
@@ -240,7 +242,9 @@ body.hascart{padding-bottom:84px}
 .prow small{color:var(--mute)}.prow .acts{flex-wrap:wrap}
 .role{font-size:12px;font-weight:700;padding:2px 8px;border-radius:6px;background:var(--grout);margin-inline-start:6px}.role.a{background:var(--acc);color:#fff}
 .waitbox{border:2px solid var(--acc);border-radius:14px;padding:12px 14px;margin:0 0 14px}.waitbox>b{display:block}.waitbox>small{display:block;color:var(--mute);margin-bottom:6px}
-.swap{margin:6px 0 0;text-align:center;font-size:14px;color:var(--mute)}.lnk{background:none;border:0;padding:0;font:inherit;font-weight:700;color:var(--acc);cursor:pointer;text-decoration:underline}
+.lbox[hidden]{display:none!important}
+@media (max-width:480px){.login .lbox{padding:20px 16px;border-radius:14px}.login .lbox h1{font-size:25px}.login .lbox p{margin-bottom:12px}.login .lmark{display:none}.login{padding:10px}}
+.swap{display:grid;gap:6px;margin:10px 0 0;padding-top:12px;border-top:1px solid var(--line);text-align:center;font-size:14px;color:var(--mute)}.swap .btn{width:100%;min-height:46px;font-size:16px}.lnk{background:none;border:0;padding:0;font:inherit;font-weight:700;color:var(--acc);cursor:pointer;text-decoration:underline}
 </style>
 <div class="login" id="login"><form class="lbox f" id="lf">
   <div class="lmark"><i></i><i></i><i></i><i></i></div>
@@ -249,7 +253,7 @@ body.hascart{padding-bottom:84px}
   <label>Password<input name="p" type="password" autocomplete="current-password" required></label>
   <div class="err" id="le"></div>
   <button class="btn pri">Log in</button>
-  <p class="swap">No account yet? <button type="button" class="lnk" id="toSign">Create account</button></p>
+  <div class="swap"><span>No account yet?</span><button type="button" class="btn" id="toSign">Create new account</button></div>
 </form>
 <form class="lbox f" id="sf" hidden>
   <div class="lmark"><i></i><i></i><i></i><i></i></div>
@@ -260,7 +264,7 @@ body.hascart{padding-bottom:84px}
   <label>Password again<input name="p2" type="password" autocomplete="new-password" required minlength="6"></label>
   <div class="err" id="se"></div>
   <button class="btn pri">Create account</button>
-  <p class="swap">Already have an account? <button type="button" class="lnk" id="toLog">Log in</button></p>
+  <div class="swap"><span>Already have an account?</span><button type="button" class="btn" id="toLog">Back to log in</button></div>
 </form>
 <div class="lbox f" id="wf" hidden>
   <div class="lmark"><i></i><i></i><i></i><i></i></div>
@@ -279,6 +283,6 @@ body.hascart{padding-bottom:84px}
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <script src="config.js"></script>
-<script src="app.js?v=19"></script>
+<script src="app.js?v=20"></script>
 </body>
 </html>
