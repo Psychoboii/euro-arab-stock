@@ -168,7 +168,7 @@ body.plain .mgr{display:none!important}
 <div class="wrap hist" id="repWrap" data-sec="report" hidden>
   <h2 id="repH">Stock out report</h2>
   <p id="repP" style="color:var(--mute);margin:0 0 12px;font-size:14px">Who took what, how many m², and when.</p>
-  <div class="tools"><select id="rpt" class="sel own"><option value="">All companies</option></select><select id="rp" class="sel"><option value="today">Today</option><option value="7" selected>Last 7 days</option><option value="30">Last 30 days</option><option value="all">All time</option></select><select id="rpp" class="sel"><option value="">Everyone</option></select><select id="rps" class="sel" aria-label="Status"><option value="">All orders</option><option value="reserved">🔒 Reserved now</option><option value="delivery">🚚 Deliveries waiting</option><option value="pickup">🏬 Collect from storage</option><option value="done">✓ Delivered / collected</option><option value="expired">⏰ Expired (back in stock)</option></select><button class="btn" id="rpCopy">Copy report</button><button class="btn pri" id="rpPrint" hidden>Print report</button></div>
+  <div class="tools"><select id="rpt" class="sel own"><option value="">All companies</option></select><select id="rp" class="sel"><option value="today">Today</option><option value="7" selected>Last 7 days</option><option value="30">Last 30 days</option><option value="all">All time</option></select><select id="rpp" class="sel"><option value="">Everyone</option></select><select id="rps" class="sel" aria-label="Status"><option value="">All orders</option><option value="reserved">🔒 Reserved now</option><option value="delivery">🚚 Deliveries waiting</option><option value="pickup">🏬 Collect from storage</option><option value="done">✓ Delivered / collected</option><option value="expired">⏰ Expired (back in stock)</option></select><select id="rpay" class="sel own" aria-label="Payment"><option value="">All payments</option><option value="unpaid">Not paid</option><option value="partial">Partly paid</option><option value="paid">Paid</option></select><button class="btn" id="rpCopy">Copy report</button><button class="btn pri" id="rpPrint" hidden>Print report</button></div>
   <div class="stats" id="rpSum"></div>
   <div id="rpPeople"></div>
   <div id="moves" class="ledger" style="padding:4px 0"></div>
@@ -244,6 +244,7 @@ body.hascart{padding-bottom:84px}
 .waitbox{scroll-margin-top:80px;border:2px solid var(--acc);border-radius:14px;padding:12px 14px;margin:0 0 14px}.waitbox .asked{display:inline-block;margin-top:4px;font-size:13px;background:var(--grout);padding:2px 8px;border-radius:6px}.waitbox>b{display:block}.waitbox>small{display:block;color:var(--mute);margin-bottom:6px}
 .lbox[hidden]{display:none!important}
 @media (max-width:480px){.login .lbox{padding:20px 16px;border-radius:14px}.login .lbox h1{font-size:25px}.login .lbox p{margin-bottom:12px}.login .lmark{display:none}.login{padding:10px}}
+.payl{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:6px 0 2px}.payl small{color:var(--mute)}.payb{font-size:13px;font-weight:600;padding:3px 10px;border-radius:999px;border:1px solid}.payb.paid{color:var(--in);border-color:var(--in)}.payb.partial{color:#b7791f;border-color:#d69e2e}.payb.unpaid{color:var(--out);border-color:var(--out)}.stat.owe b{color:var(--out)}
 .swap{display:grid;gap:6px;margin:10px 0 0;padding-top:12px;border-top:1px solid var(--line);text-align:center;font-size:14px;color:var(--mute)}.swap .btn{width:100%;min-height:46px;font-size:16px}.lnk{background:none;border:0;padding:0;font:inherit;font-weight:700;color:var(--acc);cursor:pointer;text-decoration:underline}
 </style>
 <div class="login" id="login"><form class="lbox f" id="lf">
@@ -284,6 +285,6 @@ body.hascart{padding-bottom:84px}
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <script src="config.js"></script>
-<script src="app.js?v=22"></script>
+<script src="app.js?v=23"></script>
 </body>
 </html>

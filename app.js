@@ -14,7 +14,7 @@ const DOMAIN='porcelain.example.com';
 let sb=null,me=null,isAdmin=false,isLead=false,myName='',teams=[],people=[];
 const ROLE_NAME={admin:'Owner admin',lead:'Company admin',staff:'Staff'};
 const teamName=id=>(teams.find(t=>t.id===id)||{}).name||'';
-let prices={},linePrice={},papers={};
+let prices={},linePrice={},papers={},pays={},canPay=null;
 const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
 const dUTC=d=>d?new Date(d).toLocaleDateString('en-GB',{timeZone:'UTC',weekday:'short',day:'numeric',month:'short',year:'numeric'}):'';
 const dLoc=d=>d?new Date(d).toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short',year:'numeric'}):'';
@@ -405,6 +405,10 @@ async function loadReport(){
   orders=data||[];linePrice={};
   if(showPrices()&&orders.length){const ids=orders.map(o=>o.id);
     for(let i=0;i<ids.length;i+=150){const {data:lp}=await sb.from('order_prices').select('item_id,price_sqm,amount').in('order_id',ids.slice(i,i+150));(lp||[]).forEach(r=>linePrice[r.item_id]={p:num(r.price_sqm),a:num(r.amount)})}}
+  pays={};
+  if(isAdmin&&canPay===null){const {data:cp}=await sb.rpc('is_pay_owner');canPay=cp===true}
+  if(isAdmin&&orders.length){const ids=orders.map(o=>o.id);
+    for(let i=0;i<ids.length;i+=150){const {data:pp}=await sb.from('order_payments').select('*').in('order_id',ids.slice(i,i+150));(pp||[]).forEach(p=>pays[p.order_id]=p)}}
   papers={};
   if(orders.length){const ids=orders.map(o=>o.id);
     for(let i=0;i<ids.length;i+=150){const {data:pp}=await sb.from('order_files').select('*').in('order_id',ids.slice(i,i+150));(pp||[]).forEach(f=>(papers[f.order_id]=papers[f.order_id]||[]).push(f))}}
@@ -414,13 +418,20 @@ async function loadReport(){
 const teamOk=o=>{const t=isAdmin?$('#rpt').value:'';return !t||(t==='none'?!o.team_id:o.team_id===t)};
 function reportRows(){
   const who=$('#rpp').value,rows=[];
-  orders.forEach(o=>{if(!teamOk(o)||!stOk(o))return;if(who&&clean(o.taken_by).toLowerCase()!==who)return;
+  orders.forEach(o=>{if(!teamOk(o)||!stOk(o)||!payOk(o))return;if(who&&clean(o.taken_by).toLowerCase()!==who)return;
     (o.order_items||[]).forEach(i=>{if(!i.undone)rows.push({...i,o,lp:linePrice[i.id],t:o.created_at,team:o.team_id,order:o.id,ocode:o.code,by:o.taken_by,for:o.customer,phone:o.phone,addr:o.address,note:o.note,uid:o.user_id})})});
   return rows;
 }
+// payments (owner only)
+const orderValue=o=>(o.order_items||o.items||[]).filter(i=>!i.undone).reduce((a,i)=>a+(linePrice[i.id]?linePrice[i.id].a:0),0);
+const payOf=o=>{const p=pays[o.id]||{status:'unpaid',paid:0,note:''};const v=orderValue(o),paid=p.status==='paid'?v:p.status==='partial'?num(p.paid):0;return {...p,value:v,paid,left:Math.max(0,v-paid)}};
+const payOk=o=>{const f=isAdmin?$('#rpay').value:'';if(!f)return true;if(o.state==='expired')return false;return payOf(o).status===f};
+function payBadge(o){if(!isAdmin||o.state==='expired')return '';const p=payOf(o);
+  const t=p.status==='paid'?'✓ Paid':p.status==='partial'?`Partly paid: ${money(p.paid)}${p.value?` of ${money(p.value)} · <b>${money(p.left)} left</b>`:''}`:`Not paid${p.value?` · <b>${money(p.value)}</b>`:''}`;
+  return `<div class="payl"><span class="payb ${p.status}">${t}</span>${p.note?`<small>${esc(p.note)}</small>`:''}${canPay?`<button class="btn sm" data-pay="${esc(o.id)}">Payment</button>`:''}</div>`}
 const stOk=o=>{const f=$('#rps').value;if(!f)return true;if(f==='reserved')return o.kind==='reserved'&&o.state==='open';if(f==='delivery')return o.kind==='delivery'&&o.state==='open';if(f==='pickup')return o.kind==='pickup'&&o.state==='open';return o.state===f};
 function orderGroups(){const who=$('#rpp').value;
-  return orders.filter(o=>teamOk(o)&&stOk(o)&&(!who||clean(o.taken_by).toLowerCase()===who)).map(o=>({...o,items:(o.order_items||[]).filter(i=>o.state==='expired'||!i.undone)})).filter(o=>o.items.length)}
+  return orders.filter(o=>teamOk(o)&&stOk(o)&&payOk(o)&&(!who||clean(o.taken_by).toLowerCase()===who)).map(o=>({...o,items:(o.order_items||[]).filter(i=>o.state==='expired'||!i.undone)})).filter(o=>o.items.length)}
 function renderReport(){
   if(!me)return;
   if(isAdmin){const ct=$('#rpt').value;$('#rpt').innerHTML='<option value="">All companies</option>'+teams.map(t=>`<option value="${esc(t.id)}"${t.id===ct?' selected':''}>${esc(t.name)}</option>`).join('')+`<option value="none"${ct==='none'?' selected':''}>No company</option>`;$('#rpt').hidden=!teams.length}
@@ -430,7 +441,7 @@ function renderReport(){
   const rows=reportRows(),sq=rows.reduce((s,w)=>s+num(w.sqm),0),bx=rows.reduce((s,w)=>s+num(w.boxes),0),gs=orderGroups();
   const SP=showPrices(),val=rows.reduce((s,w)=>s+(w.lp?w.lp.a:0),0),nop=rows.filter(w=>!w.lp).length;
   const vis=orders.filter(o=>teamOk(o)),nRes=vis.filter(o=>o.kind==='reserved'&&o.state==='open').length,nDel=vis.filter(o=>o.kind==='delivery'&&o.state==='open').length,soon=vis.filter(o=>o.kind==='reserved'&&o.state==='open'&&daysLeft(o.reserved_until)<=2).length;
-  $('#rpSum').innerHTML=`<div class="stat"><span>m² taken out</span><b>${f2(sq)}</b></div><div class="stat"><span>Cartons</span><b>${f2(bx)}</b></div><div class="stat"><span>Orders</span><b>${gs.length}</b></div><div class="stat"><span>Reserved now</span><b>${nRes}</b>${soon?`<small class="low">${soon} end within 2 days</small>`:''}</div><div class="stat"><span>Deliveries waiting</span><b>${nDel}</b></div>${SP?`<div class="stat val"><span>Total value</span><b>${money(val)}</b>${nop?`<small>${nop} line${nop>1?'s':''} without a price</small>`:''}</div>`:''}`;
+  $('#rpSum').innerHTML=`<div class="stat"><span>m² taken out</span><b>${f2(sq)}</b></div><div class="stat"><span>Cartons</span><b>${f2(bx)}</b></div><div class="stat"><span>Orders</span><b>${gs.length}</b></div><div class="stat"><span>Reserved now</span><b>${nRes}</b>${soon?`<small class="low">${soon} end within 2 days</small>`:''}</div><div class="stat"><span>Deliveries waiting</span><b>${nDel}</b></div>${isAdmin?(()=>{const live=gs.filter(o=>o.state!=='expired'),due=live.reduce((a,o)=>a+payOf(o).left,0),n=live.filter(o=>payOf(o).status!=='paid').length;return `<div class="stat owe"><span>Not paid yet</span><b>${money(due)}</b><small>${n} order${n===1?'':'s'} not fully paid</small></div>`})():''}${SP?`<div class="stat val"><span>Total value</span><b>${money(val)}</b>${nop?`<small>${nop} line${nop>1?'s':''} without a price</small>`:''}</div>`:''}`;
   const byP={};rows.forEach(w=>{const k=clean(w.by)||'No name';byP[k]=byP[k]||{s:0,a:0};byP[k].s+=num(w.sqm);byP[k].a+=w.lp?w.lp.a:0});
   const mx=Math.max(1,...Object.values(byP).map(v=>v.s));
   let teamHtml='';
@@ -441,6 +452,7 @@ function renderReport(){
     return `<div class="ord"><div class="ordh"><div><b>${esc(o.taken_by)||'No name'}</b> → ${esc(o.customer)||'—'}${o.phone||o.address?`<br><small class="cust">${o.phone?'☎ '+esc(o.phone):''}${o.phone&&o.address?' · ':''}${esc(o.address||'')}</small>`:''}<br><small>${esc(when(o.created_at))} · order ${esc(code(o.code))}${isAdmin&&o.team_id&&teamName(o.team_id)?' · '+esc(teamName(o.team_id)):''}${o.note?' · '+esc(o.note):''}</small></div>
       <div class="ordt"><b>${b} ctn · ${f2(s)} m²</b>${SP&&o.state!=='expired'?`<b class="ov">${money(ov)}</b>`:''}<button class="btn sm" data-slip="${gix}">Print</button></div></div>
       <div class="kline">${kindBadge(o)}${o.state==='open'&&canManage(o)?`<span class="kact"><button class="btn sm" data-kch="${gix}">Change</button>${isAdmin?`<button class="btn sm pri" data-kdone="${gix}">${o.kind==='delivery'?'Mark delivered':'Mark collected'}</button>`:''}</span>`:''}${o.state==='open'&&!isAdmin?'<small class="ko">Waiting for the owner to confirm</small>':''}</div>
+      ${payBadge(o)}
       <div class="pap">${papersHtml(o.id,true)}</div>
       ${o.items.map(w=>{const pc=pieces(w),lp=linePrice[w.id];return `<div class="ordi${w.undone?' gone':''}"><span>${esc(w.tile)}</span><span class="q">${f2(num(w.boxes))} ctn${pc!=null?` · ${pc} tiles`:''} · <b>${f2(num(w.sqm))} m²</b>${SP?(lp?`<br><small>${money(lp.p)}/m² = <b>${money(lp.a)}</b></small>`:'<br><small class="low">no price</small>'):''}</span></div>`}).join('')}</div>`}).join(''):'<p style="color:var(--mute);padding:12px 16px">No stock taken out in this period.</p>';
   window.__groups=gs;
@@ -461,9 +473,27 @@ $('#moves').addEventListener('click',async e=>{
   if(kdn){const o=(window.__groups||[])[+kdn.dataset.kdone];if(!o)return;
     if(!kdn.dataset.sure){kdn.dataset.sure=1;kdn.dataset.t=kdn.textContent;kdn.textContent='Tap again to confirm';setTimeout(()=>{if(kdn.isConnected){delete kdn.dataset.sure;kdn.textContent=kdn.dataset.t}},4000);return}
     kdn.disabled=true;const {error}=await sb.rpc('finish_order',{p_order:o.id});if(error){kdn.disabled=false;kdn.textContent=errMsg(error);return}loadReport();return}
+  const pb=e.target.closest('[data-pay]');if(pb&&canPay){payDialog(orders.find(x=>x.id===pb.dataset.pay));return}
   if(e.target.closest('[data-pap],[data-papx],[data-papadd]')){paperClick(e);return}
   const b=e.target.closest('[data-slip]');if(!b)return;const o=(window.__groups||[])[+b.dataset.slip];if(o)printSlip({...o,order_items:o.items})});
-$('#rps').addEventListener('change',renderReport);
+$('#rps').addEventListener('change',renderReport);$('#rpay').addEventListener('change',renderReport);
+function payDialog(o){if(!o||!canPay)return;const p=payOf(o);
+  open(`<h2>Payment · order ${esc(code(o.code))}</h2><p style="margin:0 0 8px">${esc(o.customer)||'—'} · taken by ${esc(o.taken_by)}<br>Order value: <b>${p.value?money(p.value):'no price on this order'}</b></p>
+  <form class="f" id="pf"><div class="okind" role="radiogroup" aria-label="Payment">
+   <label><input type="radio" name="st" value="unpaid"${p.status==='unpaid'?' checked':''}> Not paid</label>
+   <label><input type="radio" name="st" value="partial"${p.status==='partial'?' checked':''}> Partly paid</label>
+   <label><input type="radio" name="st" value="paid"${p.status==='paid'?' checked':''}> Paid</label></div>
+   <label id="pfa"${p.status==='partial'?'':' hidden'}>Paid so far (EGP)<input name="amt" type="number" inputmode="decimal" min="0" step="0.01" value="${p.status==='partial'?num(p.paid):''}"></label>
+   <label>Note (optional)<input name="note" maxlength="200" value="${esc(p.note||'')}" placeholder="Cash, bank transfer, cheque, paid to…"></label>
+   ${pays[o.id]&&pays[o.id].updated_by?`<small style="color:var(--mute)">Last changed by ${esc(pays[o.id].updated_by)} · ${esc(when(pays[o.id].updated_at))}</small>`:''}
+   <div class="err" id="pfe"></div><div class="row"><button type="button" class="btn" data-close>Cancel</button><button class="btn pri">Save</button></div></form>`);
+  const f=$('#pf');f.addEventListener('change',()=>{$('#pfa').hidden=f.st.value!=='partial'});
+  f.addEventListener('submit',async e=>{e.preventDefault();const st=f.st.value,amt=num(f.amt.value);
+    if(st==='partial'){if(!(amt>0)){$('#pfe').textContent='Type how much was paid so far.';return}if(p.value&&amt>=p.value){$('#pfe').textContent='That is the full amount: choose Paid instead.';return}}
+    const b=f.querySelector('.btn.pri');b.disabled=true;b.textContent='Saving…';
+    const {error}=await sb.from('order_payments').upsert({order_id:o.id,status:st,paid:st==='partial'?amt:st==='paid'?p.value:0,note:clean(f.note.value)});
+    if(error){b.disabled=false;b.textContent='Save';$('#pfe').textContent='Could not save: '+errMsg(error);return}
+    const {data:np}=await sb.from('order_payments').select('*').eq('order_id',o.id).maybeSingle();if(np)pays[o.id]=np;close();renderReport()})}
 $('#alOk').addEventListener('click',()=>{lsSet('porcelain-seen',String(Date.now()));renderReport()});
 $('#alGo').addEventListener('click',()=>{lsSet('porcelain-seen',String(Date.now()));$('#rp').value='today';loadReport();showSec('report')});
 $('#rpCopy').addEventListener('click',async()=>{const rows=reportRows();
