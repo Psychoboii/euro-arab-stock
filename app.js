@@ -39,7 +39,7 @@ function kindFields(cur){cur=cur||{};const k=cur.kind||'reserved',dt=cur.deliver
     <label class="ko"><input type="radio" name="kind" value="pickup"${k==='pickup'?' checked':''}><span><b>🏬 Collect from storage house</b><small>Customer picks it up</small></span></label>
     <label class="ko"><input type="radio" name="kind" value="delivery"${k==='delivery'?' checked':''}><span><b>🚚 Delivery</b><small>We deliver it: where and which day</small></span></label>
     <div class="kx2" data-for="pickup"><label>Pickup day (optional)<input type="date" name="pday" min="${today()}" value="${k==='pickup'?esc(dt):''}"></label></div>
-    <div class="kx2" data-for="delivery"><label>Area<select name="area" class="sel"><option value="">Choose the area…</option>${AREAS.map(a=>`<option value="${esc(a)}"${cur.area===a?' selected':''}>${esc(a)}${showPrices()&&AREA_FEE[a]?` · fee ${money(AREA_FEE[a])}`:''}</option>`).join('')}</select></label><label>Delivery address<input name="dto" placeholder="Street, building, floor" value="${esc(cur.deliver_to||cur.address||'')}"></label><label>Delivery day<input type="date" name="dday" min="${today()}" value="${k==='delivery'?esc(dt):''}"></label>
+    <div class="kx2" data-for="delivery"><label>Area<select name="area" class="sel"><option value="">Choose the area…</option>${AREAS.map(a=>`<option value="${esc(a)}"${(cur.area===a||(a==='Other area'&&cur.area&&!AREAS.includes(cur.area)))?' selected':''}>${esc(a)}${showPrices()&&AREA_FEE[a]?` · fee ${money(AREA_FEE[a])}`:''}</option>`).join('')}</select></label><label data-other>Type the place<input name="oarea" maxlength="60" placeholder="e.g. Maadi, 6th of October, Hurghada" value="${esc(cur.area&&!AREAS.includes(cur.area)?cur.area:'')}"><small style="color:var(--mute)">Not on the list. The owner adds the delivery fee for it.</small></label><label>Delivery address<input name="dto" placeholder="Street, building, floor" value="${esc(cur.deliver_to||cur.address||'')}"></label><label>Delivery day<input type="date" name="dday" min="${today()}" value="${k==='delivery'?esc(dt):''}"></label>
       <label>Location on Google Maps (optional)<input name="dloc" inputmode="url" autocomplete="off" placeholder="Paste a Google Maps link" value="${esc(cur.location||'')}"></label>
       <div class="locrow"><button type="button" class="btn sm" data-gps>📍 Use my current location</button><small>In Google Maps: tap the place → Share → Copy link, then paste it here.</small></div><small class="err" data-gpse></small></div>
   </fieldset>`}
@@ -49,10 +49,11 @@ function wireKind(fm){
     b.disabled=true;b.textContent='Finding location…';
     navigator.geolocation.getCurrentPosition(p=>{fm.dloc.value=`https://www.google.com/maps?q=${p.coords.latitude.toFixed(6)},${p.coords.longitude.toFixed(6)}`;b.disabled=false;b.textContent='📍 Location added'},
       err=>{b.disabled=false;b.textContent='📍 Use my current location';er.textContent=err.code===1?'Location permission was refused. Allow it in the browser settings, or paste a link instead.':'Could not get the location. Try again or paste a link.'},{enableHighAccuracy:true,timeout:15000})});
-  const upd=()=>{const k=(fm.querySelector('[name=kind]:checked')||{}).value;fm.querySelectorAll('.kx2').forEach(d=>d.hidden=d.dataset.for!==k)};fm.addEventListener('change',e=>{if(e.target.name==='kind')upd()});upd()}
+  const updO=()=>{const o=fm.querySelector('[data-other]');if(o)o.hidden=!fm.area||fm.area.value!=='Other area'};
+  const upd=()=>{const k=(fm.querySelector('[name=kind]:checked')||{}).value;fm.querySelectorAll('.kx2').forEach(d=>d.hidden=d.dataset.for!==k);updO()};fm.addEventListener('change',e=>{if(e.target.name==='kind')upd();if(e.target.name==='area')updO()});upd()}
 function readKind(fm){const k=(fm.querySelector('[name=kind]:checked')||{}).value||'reserved';
-  if(k==='delivery'){const ar=fm.area.value,to=clean(fm.dto.value),d=fm.dday.value;if(!ar)return {err:'For a delivery, choose the area first.'};if(!to||!d)return {err:'For a delivery, fill in the delivery address and the day.'};
-    const loc=mapLink(fm.dloc.value);if(loc===null)return {err:'The location must be a Google Maps link or coordinates like 30.0444, 31.2357.'};return {kind:k,at:d,to,loc,area:ar}}
+  if(k==='delivery'){const ar=fm.area.value,to=clean(fm.dto.value),d=fm.dday.value;if(!ar)return {err:'For a delivery, choose the area first.'};const other=ar==='Other area'?clean(fm.oarea.value):'';if(ar==='Other area'&&!other)return {err:'Type the place, because it is not on the list.'};if(!to||!d)return {err:'For a delivery, fill in the delivery address and the day.'};
+    const loc=mapLink(fm.dloc.value);if(loc===null)return {err:'The location must be a Google Maps link or coordinates like 30.0444, 31.2357.'};return {kind:k,at:d,to,loc,area:ar,other}}
   if(k==='pickup')return {kind:k,at:fm.pday.value||null,to:''};
   return {kind:'reserved',at:null,to:''}}
 const showPrices=()=>isAdmin||isLead;
@@ -383,7 +384,7 @@ function orderDialog(){
     const {data,error}=await sb.rpc('take_out',{p_taken_by:by,p_customer:fr,p_phone:ph,p_address:kd.kind==='delivery'?kd.to:'',p_note:nt,p_items:items});
     if(error){btn.disabled=false;btn.textContent='Take all out';$('#oe').textContent=errMsg(error);loadProducts();return}
     lsSet('porcelain-name',by);cart=[];saveCart();
-    const {error:ke}=await sb.rpc('set_order',{p_order:data.id,p_kind:kd.kind,p_at:kd.at,p_to:kd.to,p_loc:kd.loc||'',p_area:kd.area||''});
+    const {error:ke}=await sb.rpc('set_order',{p_order:data.id,p_kind:kd.kind,p_at:kd.at,p_to:kd.to,p_loc:kd.loc||'',p_area:kd.area||'',p_other:kd.other||''});
     sb.functions.invoke('notify',{body:{order_id:data.id}}).catch(()=>{});
     if(pf.length)btn.textContent='Uploading papers…';
     const perr=pf.length?await uploadPapers(data.id,pf):[];
@@ -462,7 +463,7 @@ function renderReport(){
       <div class="chkl">${o.checked_at?`<span class="chk">✓ Checked by ${esc(o.checked_by||'owner')} · ${esc(when(o.checked_at))}</span>`:isAdmin?`<button class="btn sm chkb" data-chk="${esc(o.id)}">✓ Mark as checked</button>`:''}</div>
       ${payBadge(o)}
       <div class="pap">${papersHtml(o.id,true)}</div>
-      ${o.items.map(w=>{const pc=pieces(w),lp=linePrice[w.id];return `<div class="ordi${w.undone?' gone':''}"><span>${esc(w.tile)}</span><span class="q">${f2(num(w.boxes))} ctn${pc!=null?` · ${pc} tiles`:''} · <b>${f2(num(w.sqm))} m²</b>${SP?(lp?`<br><small>${money(lp.p)}/m² = <b>${money(lp.a)}</b></small>`:'<br><small class="low">no price</small>'):''}</span></div>`}).join('')}${SP&&o.kind==='delivery'&&o.state!=='expired'&&fees[o.id]&&fees[o.id].fee?`<div class="ordi"><span>🚚 Delivery fee · ${esc(fees[o.id].area)}</span><span class="q"><b>${money(fees[o.id].fee)}</b></span></div>`:''}${SP&&o.kind==='delivery'&&o.state!=='expired'&&fees[o.id]&&fees[o.id].extra?`<div class="ordi"><span>➕ Extra charge${fees[o.id].note?' · '+esc(fees[o.id].note):''}</span><span class="q"><b>${money(fees[o.id].extra)}</b></span></div>`:''}${isAdmin&&o.kind==='delivery'&&o.state!=='expired'?`<div class="xfee"><button class="btn sm" data-xfee="${esc(o.id)}">${fees[o.id]&&fees[o.id].extra?'Change extra charge':'+ Extra charge'}</button></div>`:''}</div>`}).join(''):'<p style="color:var(--mute);padding:12px 16px">No stock taken out in this period.</p>';
+      ${o.items.map(w=>{const pc=pieces(w),lp=linePrice[w.id];return `<div class="ordi${w.undone?' gone':''}"><span>${esc(w.tile)}</span><span class="q">${f2(num(w.boxes))} ctn${pc!=null?` · ${pc} tiles`:''} · <b>${f2(num(w.sqm))} m²</b>${SP?(lp?`<br><small>${money(lp.p)}/m² = <b>${money(lp.a)}</b></small>`:'<br><small class="low">no price</small>'):''}</span></div>`}).join('')}${SP&&o.kind==='delivery'&&o.state!=='expired'&&fees[o.id]&&fees[o.id].fee?`<div class="ordi"><span>🚚 Delivery fee · ${esc(fees[o.id].area)}</span><span class="q"><b>${money(fees[o.id].fee)}</b></span></div>`:''}${SP&&o.kind==='delivery'&&o.state!=='expired'&&fees[o.id]&&fees[o.id].extra?`<div class="ordi"><span>➕ Extra charge${fees[o.id].note?' · '+esc(fees[o.id].note):''}</span><span class="q"><b>${money(fees[o.id].extra)}</b></span></div>`:''}${SP&&o.kind==='delivery'&&o.state!=='expired'&&o.area&&!(fees[o.id]&&fees[o.id].fee)?`<div class="ordi nofee"><span>⚠ Delivery fee not set · ${esc(o.area)}</span><span class="q">${isAdmin?'':'<small>the owner will add it</small>'}</span></div>`:''}${isAdmin&&o.kind==='delivery'&&o.state!=='expired'?`<div class="xfee">${o.area?`<button class="btn sm${fees[o.id]&&fees[o.id].fee?'':' pri'}" data-dfee="${esc(o.id)}">${fees[o.id]&&fees[o.id].fee?'Change delivery fee':'Set delivery fee'}</button>`:''}<button class="btn sm" data-xfee="${esc(o.id)}">${fees[o.id]&&fees[o.id].extra?'Change extra charge':'+ Extra charge'}</button></div>`:''}</div>`}).join(''):'<p style="color:var(--mute);padding:12px 16px">No stock taken out in this period.</p>';
   window.__groups=gs;
   // catch-up box: orders by others since you last looked
   const seen=+(lsGet('porcelain-seen')||0),fresh=(isAdmin||isLead)?orders.filter(o=>+new Date(o.created_at)>seen&&o.user_id!==me.id):[];
@@ -477,17 +478,29 @@ $('#moves').addEventListener('click',async e=>{
     open(`<h2>Order ${esc(code(o.code))}</h2><p style="margin:0 0 8px">${esc(o.customer)} · taken by ${esc(o.taken_by)}</p><form class="f" id="kf">${kindFields(o)}<div class="err" id="ke"></div><div class="row"><button type="button" class="btn" data-close>Cancel</button><button class="btn pri">Save</button></div></form>`);
     const f=$('#kf');wireKind(f);
     f.addEventListener('submit',async ev=>{ev.preventDefault();const kd=readKind(f);if(kd.err){$('#ke').textContent=kd.err;return}
-      const {error}=await sb.rpc('set_order',{p_order:o.id,p_kind:kd.kind,p_at:kd.at,p_to:kd.to,p_loc:kd.loc||'',p_area:kd.area||''});if(error){$('#ke').textContent=errMsg(error);return}close();loadReport()});return}
+      const {error}=await sb.rpc('set_order',{p_order:o.id,p_kind:kd.kind,p_at:kd.at,p_to:kd.to,p_loc:kd.loc||'',p_area:kd.area||'',p_other:kd.other||''});if(error){$('#ke').textContent=errMsg(error);return}close();loadReport()});return}
   if(kdn){const o=(window.__groups||[])[+kdn.dataset.kdone];if(!o)return;
     if(!kdn.dataset.sure){kdn.dataset.sure=1;kdn.dataset.t=kdn.textContent;kdn.textContent='Tap again to confirm';setTimeout(()=>{if(kdn.isConnected){delete kdn.dataset.sure;kdn.textContent=kdn.dataset.t}},4000);return}
     kdn.disabled=true;const {error}=await sb.rpc('finish_order',{p_order:o.id});if(error){kdn.disabled=false;kdn.textContent=errMsg(error);return}loadReport();return}
   const ck=e.target.closest('[data-chk]');if(ck&&isAdmin){ck.disabled=true;ck.textContent='Saving…';const {data:co,error}=await sb.rpc('check_order',{p_order:ck.dataset.chk});
     if(error){ck.disabled=false;ck.textContent=errMsg(error);return}const oo=orders.find(x=>x.id===ck.dataset.chk);if(oo&&co){oo.checked_at=co.checked_at;oo.checked_by=co.checked_by}renderReport();return}
+  const df=e.target.closest('[data-dfee]');if(df&&isAdmin){feeDialog(orders.find(x=>x.id===df.dataset.dfee));return}
   const xf=e.target.closest('[data-xfee]');if(xf&&isAdmin){extraDialog(orders.find(x=>x.id===xf.dataset.xfee));return}
   const pb=e.target.closest('[data-pay]');if(pb&&canPay){payDialog(orders.find(x=>x.id===pb.dataset.pay));return}
   if(e.target.closest('[data-pap],[data-papx],[data-papadd]')){paperClick(e);return}
   const b=e.target.closest('[data-slip]');if(!b)return;const o=(window.__groups||[])[+b.dataset.slip];if(o)printSlip({...o,order_items:o.items})});
 $('#rps').addEventListener('change',renderReport);$('#rpay').addEventListener('change',renderReport);
+function feeDialog(o){if(!o||!isAdmin)return;const cur=fees[o.id]&&fees[o.id].fee||'',onList=AREAS.includes(o.area);
+  open(`<h2>Delivery fee · order ${esc(code(o.code))}</h2><p style="margin:0 0 8px">${esc(o.customer)||'—'} · <b>${esc(o.area)}</b>${o.deliver_to?' · '+esc(o.deliver_to):''}</p>
+  <form class="f" id="dff"><label>Delivery fee (EGP)<input name="fee" type="number" inputmode="decimal" min="0" step="1" required value="${cur}"></label>
+  ${onList?'':`<label class="ck"><input type="checkbox" name="add" checked> Also add “${esc(o.area)}” to the delivery areas list with this fee</label>`}
+  <small style="color:var(--mute)">Only owner admins and this company's admin see the fee.</small>
+  <div class="err" id="dfe"></div><div class="row"><button type="button" class="btn" data-close>Cancel</button><button class="btn pri">Save</button></div></form>`);
+  $('#dff').addEventListener('submit',async e=>{e.preventDefault();const f=e.target,fee=num(f.fee.value);if(!(fee>=0)){$('#dfe').textContent='Enter a fee of 0 or more.';return}
+    const b=f.querySelector('.btn.pri');b.disabled=true;b.textContent='Saving…';const add=!!(f.add&&f.add.checked);
+    const {error}=await sb.rpc('set_delivery_fee',{p_order:o.id,p_fee:fee,p_add_area:add});
+    if(error){b.disabled=false;b.textContent='Save';$('#dfe').textContent=errMsg(error);return}
+    fees[o.id]={...(fees[o.id]||{extra:0,note:''}),area:o.area,fee};if(add)await loadAreas();close();renderReport()})}
 function extraDialog(o){if(!o||!isAdmin)return;const f0=fees[o.id]||{extra:0,note:''};
   open(`<h2>Extra charge · order ${esc(code(o.code))}</h2><p style="margin:0 0 8px">${esc(o.customer)||'—'}${o.area?' · '+esc(o.area):''}${fees[o.id]&&fees[o.id].fee?' · delivery fee '+money(fees[o.id].fee):''}</p>
   <form class="f" id="xf"><label>Extra amount (EGP)<input name="amt" type="number" inputmode="decimal" min="0" step="0.01" required value="${f0.extra||''}"></label>
