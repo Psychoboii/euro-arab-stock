@@ -407,7 +407,7 @@ async function loadReport(){
     for(let i=0;i<ids.length;i+=150){const {data:lp}=await sb.from('order_prices').select('item_id,price_sqm,amount').in('order_id',ids.slice(i,i+150));(lp||[]).forEach(r=>linePrice[r.item_id]={p:num(r.price_sqm),a:num(r.amount)})}}
   pays={};
   if(isAdmin&&canPay===null){const {data:cp}=await sb.rpc('is_pay_owner');canPay=cp===true}
-  if(isAdmin&&orders.length){const ids=orders.map(o=>o.id);
+  if((isAdmin||isLead)&&orders.length){const ids=orders.map(o=>o.id);
     for(let i=0;i<ids.length;i+=150){const {data:pp}=await sb.from('order_payments').select('*').in('order_id',ids.slice(i,i+150));(pp||[]).forEach(p=>pays[p.order_id]=p)}}
   papers={};
   if(orders.length){const ids=orders.map(o=>o.id);
@@ -425,8 +425,8 @@ function reportRows(){
 // payments (owner only)
 const orderValue=o=>(o.order_items||o.items||[]).filter(i=>!i.undone).reduce((a,i)=>a+(linePrice[i.id]?linePrice[i.id].a:0),0);
 const payOf=o=>{const p=pays[o.id]||{status:'unpaid',paid:0,note:''};const v=orderValue(o),paid=p.status==='paid'?v:p.status==='partial'?num(p.paid):0;return {...p,value:v,paid,left:Math.max(0,v-paid)}};
-const payOk=o=>{const f=isAdmin?$('#rpay').value:'';if(!f)return true;if(o.state==='expired')return false;return payOf(o).status===f};
-function payBadge(o){if(!isAdmin||o.state==='expired')return '';const p=payOf(o);
+const payOk=o=>{const f=(isAdmin||isLead)?$('#rpay').value:'';if(!f)return true;if(o.state==='expired')return false;return payOf(o).status===f};
+function payBadge(o){if(!(isAdmin||isLead)||o.state==='expired')return '';const p=payOf(o);
   const t=p.status==='paid'?'✓ Paid':p.status==='partial'?`Partly paid: ${money(p.paid)}${p.value?` of ${money(p.value)} · <b>${money(p.left)} left</b>`:''}`:`Not paid${p.value?` · <b>${money(p.value)}</b>`:''}`;
   return `<div class="payl"><span class="payb ${p.status}">${t}</span>${p.note?`<small>${esc(p.note)}</small>`:''}${canPay?`<button class="btn sm" data-pay="${esc(o.id)}">Payment</button>`:''}</div>`}
 const stOk=o=>{const f=$('#rps').value;if(!f)return true;if(f==='reserved')return o.kind==='reserved'&&o.state==='open';if(f==='delivery')return o.kind==='delivery'&&o.state==='open';if(f==='pickup')return o.kind==='pickup'&&o.state==='open';return o.state===f};
@@ -441,12 +441,13 @@ function renderReport(){
   const rows=reportRows(),sq=rows.reduce((s,w)=>s+num(w.sqm),0),bx=rows.reduce((s,w)=>s+num(w.boxes),0),gs=orderGroups();
   const SP=showPrices(),val=rows.reduce((s,w)=>s+(w.lp?w.lp.a:0),0),nop=rows.filter(w=>!w.lp).length;
   const vis=orders.filter(o=>teamOk(o)),nRes=vis.filter(o=>o.kind==='reserved'&&o.state==='open').length,nDel=vis.filter(o=>o.kind==='delivery'&&o.state==='open').length,soon=vis.filter(o=>o.kind==='reserved'&&o.state==='open'&&daysLeft(o.reserved_until)<=2).length;
-  $('#rpSum').innerHTML=`<div class="stat"><span>m² taken out</span><b>${f2(sq)}</b></div><div class="stat"><span>Cartons</span><b>${f2(bx)}</b></div><div class="stat"><span>Orders</span><b>${gs.length}</b></div><div class="stat"><span>Reserved now</span><b>${nRes}</b>${soon?`<small class="low">${soon} end within 2 days</small>`:''}</div><div class="stat"><span>Deliveries waiting</span><b>${nDel}</b></div>${isAdmin?(()=>{const live=gs.filter(o=>o.state!=='expired'),due=live.reduce((a,o)=>a+payOf(o).left,0),n=live.filter(o=>payOf(o).status!=='paid').length;return `<div class="stat owe"><span>Not paid yet</span><b>${money(due)}</b><small>${n} order${n===1?'':'s'} not fully paid</small></div>`})():''}${SP?`<div class="stat val"><span>Total value</span><b>${money(val)}</b>${nop?`<small>${nop} line${nop>1?'s':''} without a price</small>`:''}</div>`:''}`;
+  $('#rpSum').innerHTML=`<div class="stat"><span>m² taken out</span><b>${f2(sq)}</b></div><div class="stat"><span>Cartons</span><b>${f2(bx)}</b></div><div class="stat"><span>Orders</span><b>${gs.length}</b></div><div class="stat"><span>Reserved now</span><b>${nRes}</b>${soon?`<small class="low">${soon} end within 2 days</small>`:''}</div><div class="stat"><span>Deliveries waiting</span><b>${nDel}</b></div>${(isAdmin||isLead)?(()=>{const live=gs.filter(o=>o.state!=='expired'),due=live.reduce((a,o)=>a+payOf(o).left,0),n=live.filter(o=>payOf(o).status!=='paid').length;return `<div class="stat owe"><span>Not paid yet</span><b>${money(due)}</b><small>${n} order${n===1?'':'s'} not fully paid</small></div>`})():''}${SP?`<div class="stat val"><span>Total value</span><b>${money(val)}</b>${nop?`<small>${nop} line${nop>1?'s':''} without a price</small>`:''}</div>`:''}`;
   const byP={};rows.forEach(w=>{const k=clean(w.by)||'No name';byP[k]=byP[k]||{s:0,a:0};byP[k].s+=num(w.sqm);byP[k].a+=w.lp?w.lp.a:0});
   const mx=Math.max(1,...Object.values(byP).map(v=>v.s));
   let teamHtml='';
-  if(isAdmin&&!$('#rpt').value&&teams.length){const byT={};rows.forEach(w=>{const k=w.team?teamName(w.team)||'Company':'No company';byT[k]=byT[k]||{s:0,a:0};byT[k].s+=num(w.sqm);byT[k].a+=w.lp?w.lp.a:0});
-    teamHtml='<div class="tsum"><b>By company</b>'+Object.entries(byT).sort((a,b)=>b[1].a-a[1].a).map(([n,v])=>`<div><span>${esc(n)}</span><span>${f2(v.s)} m²</span><b>${money(v.a)}</b></div>`).join('')+'</div>'}
+  if(isAdmin&&!$('#rpt').value&&teams.length){const byT={};rows.forEach(w=>{const k=w.team?teamName(w.team)||'Company':'No company';byT[k]=byT[k]||{s:0,a:0,d:0};byT[k].s+=num(w.sqm);byT[k].a+=w.lp?w.lp.a:0});
+    gs.filter(o=>o.state!=='expired').forEach(o=>{const k=o.team_id?teamName(o.team_id)||'Company':'No company';if(byT[k])byT[k].d+=payOf(o).left});
+    teamHtml='<div class="tsum"><b>By company</b>'+Object.entries(byT).sort((a,b)=>b[1].a-a[1].a).map(([n,v])=>`<div><span>${esc(n)}</span><span>${f2(v.s)} m²</span><b>${money(v.a)}${v.d?`<small class="owed">${money(v.d)} not paid</small>`:''}</b></div>`).join('')+'</div>'}
   $('#rpPeople').innerHTML=teamHtml+Object.entries(byP).sort((a,b)=>b[1].s-a[1].s).map(([n,v])=>`<div class="pp"><span>${esc(n)}</span><i><s style="width:${Math.max(2,v.s/mx*100)}%"></s></i><b>${f2(v.s)} m²${SP?`<small class="pv">${money(v.a)}</small>`:''}</b></div>`).join('');
   $('#moves').innerHTML=gs.length?gs.slice(0,300).map((o,gix)=>{const s=o.items.reduce((a,w)=>a+num(w.sqm),0),b=o.items.reduce((a,w)=>a+num(w.boxes),0),ov=o.items.reduce((a,w)=>a+(linePrice[w.id]?linePrice[w.id].a:0),0);
     return `<div class="ord"><div class="ordh"><div><b>${esc(o.taken_by)||'No name'}</b> → ${esc(o.customer)||'—'}${o.phone||o.address?`<br><small class="cust">${o.phone?'☎ '+esc(o.phone):''}${o.phone&&o.address?' · ':''}${esc(o.address||'')}</small>`:''}<br><small>${esc(when(o.created_at))} · order ${esc(code(o.code))}${isAdmin&&o.team_id&&teamName(o.team_id)?' · '+esc(teamName(o.team_id)):''}${o.note?' · '+esc(o.note):''}</small></div>
