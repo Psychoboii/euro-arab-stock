@@ -409,7 +409,7 @@ async function loadReport(){
     for(let i=0;i<ids.length;i+=150){const {data:lp}=await sb.from('order_prices').select('item_id,price_sqm,amount').in('order_id',ids.slice(i,i+150));(lp||[]).forEach(r=>linePrice[r.item_id]={p:num(r.price_sqm),a:num(r.amount)})}}
   fees={};
   if(showPrices()&&orders.length){const ids=orders.map(o=>o.id);
-    for(let i=0;i<ids.length;i+=150){const {data:ff}=await sb.from('order_fees').select('order_id,area,fee').in('order_id',ids.slice(i,i+150));(ff||[]).forEach(f=>fees[f.order_id]={area:f.area,fee:num(f.fee)})}}
+    for(let i=0;i<ids.length;i+=150){const {data:ff}=await sb.from('order_fees').select('order_id,area,fee,extra,extra_note').in('order_id',ids.slice(i,i+150));(ff||[]).forEach(f=>fees[f.order_id]={area:f.area,fee:num(f.fee),extra:num(f.extra),note:f.extra_note||''})}}
   pays={};
   if(isAdmin&&canPay===null){const {data:cp}=await sb.rpc('is_pay_owner');canPay=cp===true}
   if((isAdmin||isLead)&&orders.length){const ids=orders.map(o=>o.id);
@@ -428,7 +428,7 @@ function reportRows(){
   return rows;
 }
 // payments (owner only)
-const feeOf=o=>o.kind==='delivery'&&fees[o.id]?fees[o.id].fee:0;
+const feeOf=o=>o.kind==='delivery'&&fees[o.id]?fees[o.id].fee+fees[o.id].extra:0;
 const orderValue=o=>(o.order_items||o.items||[]).filter(i=>!i.undone).reduce((a,i)=>a+(linePrice[i.id]?linePrice[i.id].a:0),0)+feeOf(o);
 const payOf=o=>{const p=pays[o.id]||{status:'unpaid',paid:0,note:''};const v=orderValue(o),paid=p.status==='paid'?v:p.status==='partial'?num(p.paid):0;return {...p,value:v,paid,left:Math.max(0,v-paid)}};
 const payOk=o=>{const f=(isAdmin||isLead)?$('#rpay').value:'';if(!f)return true;if(o.state==='expired')return false;return payOf(o).status===f};
@@ -447,7 +447,7 @@ function renderReport(){
   const rows=reportRows(),sq=rows.reduce((s,w)=>s+num(w.sqm),0),bx=rows.reduce((s,w)=>s+num(w.boxes),0),gs=orderGroups();
   const SP=showPrices(),val=rows.reduce((s,w)=>s+(w.lp?w.lp.a:0),0)+gs.filter(o=>o.state!=='expired').reduce((s,o)=>s+feeOf(o),0),nop=rows.filter(w=>!w.lp).length;
   const vis=orders.filter(o=>teamOk(o)&&(o.order_items||[]).some(i=>!i.undone)),nRes=vis.filter(o=>o.kind==='reserved'&&o.state==='open').length,nDel=vis.filter(o=>o.kind==='delivery'&&o.state==='open').length,soon=vis.filter(o=>o.kind==='reserved'&&o.state==='open'&&daysLeft(o.reserved_until)<=2).length;
-  $('#rpSum').innerHTML=`<div class="stat"><span>m² taken out</span><b>${f2(sq)}</b></div><div class="stat"><span>Cartons</span><b>${f2(bx)}</b></div><div class="stat"><span>Orders</span><b>${gs.length}</b></div><div class="stat"><span>Reserved now</span><b>${nRes}</b>${soon?`<small class="low">${soon} end within 2 days</small>`:''}</div><div class="stat"><span>Deliveries waiting</span><b>${nDel}</b></div>${(isAdmin||isLead)?(()=>{const live=gs.filter(o=>o.state!=='expired'),due=live.reduce((a,o)=>a+payOf(o).left,0),n=live.filter(o=>payOf(o).status!=='paid').length;return `<div class="stat owe"><span>Not paid yet</span><b>${money(due)}</b><small>${n} order${n===1?'':'s'} not fully paid</small></div>`})():''}${SP?`<div class="stat val"><span>Total value</span><b>${money(val)}</b>${nop?`<small>${nop} line${nop>1?'s':''} without a price</small>`:''}</div>`:''}`;
+  $('#rpSum').innerHTML=`<div class="stat"><span>m² taken out</span><b>${f2(sq)}</b></div><div class="stat"><span>Cartons</span><b>${f2(bx)}</b></div><div class="stat"><span>Orders</span><b>${gs.length}</b></div><div class="stat"><span>Reserved now</span><b>${nRes}</b>${soon?`<small class="low">${soon} end within 2 days</small>`:''}</div><div class="stat"><span>Deliveries waiting</span><b>${nDel}</b></div>${canPay?(()=>{const n=gs.filter(o=>!o.checked_at).length;return `<div class="stat${n?' owe':''}"><span>Not checked yet</span><b>${n}</b></div>`})():''}${(isAdmin||isLead)?(()=>{const live=gs.filter(o=>o.state!=='expired'),due=live.reduce((a,o)=>a+payOf(o).left,0),n=live.filter(o=>payOf(o).status!=='paid').length;return `<div class="stat owe"><span>Not paid yet</span><b>${money(due)}</b><small>${n} order${n===1?'':'s'} not fully paid</small></div>`})():''}${SP?`<div class="stat val"><span>Total value</span><b>${money(val)}</b>${nop?`<small>${nop} line${nop>1?'s':''} without a price</small>`:''}</div>`:''}`;
   const byP={};rows.forEach(w=>{const k=clean(w.by)||'No name';byP[k]=byP[k]||{s:0,a:0};byP[k].s+=num(w.sqm);byP[k].a+=w.lp?w.lp.a:0});
   const mx=Math.max(1,...Object.values(byP).map(v=>v.s));
   let teamHtml='';
@@ -459,9 +459,10 @@ function renderReport(){
     return `<div class="ord"><div class="ordh"><div><b>${esc(o.taken_by)||'No name'}</b> → ${esc(o.customer)||'—'}${o.phone||o.address?`<br><small class="cust">${o.phone?'☎ '+esc(o.phone):''}${o.phone&&o.address?' · ':''}${esc(o.address||'')}</small>`:''}<br><small>${esc(when(o.created_at))} · order ${esc(code(o.code))}${isAdmin&&o.team_id&&teamName(o.team_id)?' · '+esc(teamName(o.team_id)):''}${o.note?' · '+esc(o.note):''}</small></div>
       <div class="ordt"><b>${b} ctn · ${f2(s)} m²</b>${SP&&o.state!=='expired'?`<b class="ov">${money(ov)}</b>`:''}<button class="btn sm" data-slip="${gix}">Print</button></div></div>
       <div class="kline">${kindBadge(o)}${o.state==='open'&&canManage(o)?`<span class="kact"><button class="btn sm" data-kch="${gix}">Change</button>${isAdmin?`<button class="btn sm pri" data-kdone="${gix}">${o.kind==='delivery'?'Mark delivered':'Mark collected'}</button>`:''}</span>`:''}${o.state==='open'&&!isAdmin?'<small class="ko">Waiting for the owner to confirm</small>':''}</div>
+      <div class="chkl">${o.checked_at?`<span class="chk">✓ Checked by ${esc(o.checked_by||'owner')} · ${esc(when(o.checked_at))}</span>`:canPay?`<button class="btn sm chkb" data-chk="${esc(o.id)}">✓ Mark as checked</button>`:''}</div>
       ${payBadge(o)}
       <div class="pap">${papersHtml(o.id,true)}</div>
-      ${o.items.map(w=>{const pc=pieces(w),lp=linePrice[w.id];return `<div class="ordi${w.undone?' gone':''}"><span>${esc(w.tile)}</span><span class="q">${f2(num(w.boxes))} ctn${pc!=null?` · ${pc} tiles`:''} · <b>${f2(num(w.sqm))} m²</b>${SP?(lp?`<br><small>${money(lp.p)}/m² = <b>${money(lp.a)}</b></small>`:'<br><small class="low">no price</small>'):''}</span></div>`}).join('')}${SP&&feeOf(o)&&o.state!=='expired'?`<div class="ordi"><span>🚚 Delivery fee · ${esc(fees[o.id].area)}</span><span class="q"><b>${money(feeOf(o))}</b></span></div>`:''}</div>`}).join(''):'<p style="color:var(--mute);padding:12px 16px">No stock taken out in this period.</p>';
+      ${o.items.map(w=>{const pc=pieces(w),lp=linePrice[w.id];return `<div class="ordi${w.undone?' gone':''}"><span>${esc(w.tile)}</span><span class="q">${f2(num(w.boxes))} ctn${pc!=null?` · ${pc} tiles`:''} · <b>${f2(num(w.sqm))} m²</b>${SP?(lp?`<br><small>${money(lp.p)}/m² = <b>${money(lp.a)}</b></small>`:'<br><small class="low">no price</small>'):''}</span></div>`}).join('')}${SP&&o.kind==='delivery'&&o.state!=='expired'&&fees[o.id]&&fees[o.id].fee?`<div class="ordi"><span>🚚 Delivery fee · ${esc(fees[o.id].area)}</span><span class="q"><b>${money(fees[o.id].fee)}</b></span></div>`:''}${SP&&o.kind==='delivery'&&o.state!=='expired'&&fees[o.id]&&fees[o.id].extra?`<div class="ordi"><span>➕ Extra charge${fees[o.id].note?' · '+esc(fees[o.id].note):''}</span><span class="q"><b>${money(fees[o.id].extra)}</b></span></div>`:''}${isAdmin&&o.kind==='delivery'&&o.state!=='expired'?`<div class="xfee"><button class="btn sm" data-xfee="${esc(o.id)}">${fees[o.id]&&fees[o.id].extra?'Change extra charge':'+ Extra charge'}</button></div>`:''}</div>`}).join(''):'<p style="color:var(--mute);padding:12px 16px">No stock taken out in this period.</p>';
   window.__groups=gs;
   // catch-up box: orders by others since you last looked
   const seen=+(lsGet('porcelain-seen')||0),fresh=(isAdmin||isLead)?orders.filter(o=>+new Date(o.created_at)>seen&&o.user_id!==me.id):[];
@@ -480,10 +481,33 @@ $('#moves').addEventListener('click',async e=>{
   if(kdn){const o=(window.__groups||[])[+kdn.dataset.kdone];if(!o)return;
     if(!kdn.dataset.sure){kdn.dataset.sure=1;kdn.dataset.t=kdn.textContent;kdn.textContent='Tap again to confirm';setTimeout(()=>{if(kdn.isConnected){delete kdn.dataset.sure;kdn.textContent=kdn.dataset.t}},4000);return}
     kdn.disabled=true;const {error}=await sb.rpc('finish_order',{p_order:o.id});if(error){kdn.disabled=false;kdn.textContent=errMsg(error);return}loadReport();return}
+  const ck=e.target.closest('[data-chk]');if(ck&&canPay){ck.disabled=true;ck.textContent='Saving…';const {data:co,error}=await sb.rpc('check_order',{p_order:ck.dataset.chk});
+    if(error){ck.disabled=false;ck.textContent=errMsg(error);return}const oo=orders.find(x=>x.id===ck.dataset.chk);if(oo&&co){oo.checked_at=co.checked_at;oo.checked_by=co.checked_by}renderReport();return}
+  const xf=e.target.closest('[data-xfee]');if(xf&&isAdmin){extraDialog(orders.find(x=>x.id===xf.dataset.xfee));return}
   const pb=e.target.closest('[data-pay]');if(pb&&canPay){payDialog(orders.find(x=>x.id===pb.dataset.pay));return}
   if(e.target.closest('[data-pap],[data-papx],[data-papadd]')){paperClick(e);return}
   const b=e.target.closest('[data-slip]');if(!b)return;const o=(window.__groups||[])[+b.dataset.slip];if(o)printSlip({...o,order_items:o.items})});
 $('#rps').addEventListener('change',renderReport);$('#rpay').addEventListener('change',renderReport);
+function extraDialog(o){if(!o||!isAdmin)return;const f0=fees[o.id]||{extra:0,note:''};
+  open(`<h2>Extra charge · order ${esc(code(o.code))}</h2><p style="margin:0 0 8px">${esc(o.customer)||'—'}${o.area?' · '+esc(o.area):''}${fees[o.id]&&fees[o.id].fee?' · delivery fee '+money(fees[o.id].fee):''}</p>
+  <form class="f" id="xf"><label>Extra amount (EGP)<input name="amt" type="number" inputmode="decimal" min="0" step="0.01" required value="${f0.extra||''}"></label>
+  <label>Reason<input name="note" maxlength="120" value="${esc(f0.note||'')}" placeholder="e.g. carrying to 5th floor, far address, waiting time"></label>
+  <small style="color:var(--mute)">Added to this order's total. Only owner admins and this company's admin see it. Put 0 to remove it.</small>
+  <div class="err" id="xfe"></div><div class="row"><button type="button" class="btn" data-close>Cancel</button><button class="btn pri">Save</button></div></form>`);
+  $('#xf').addEventListener('submit',async e=>{e.preventDefault();const f=e.target,amt=num(f.amt.value);if(!(amt>=0)){$('#xfe').textContent='Enter an amount of 0 or more.';return}
+    const b=f.querySelector('.btn.pri');b.disabled=true;b.textContent='Saving…';
+    const {error}=await sb.rpc('set_extra_fee',{p_order:o.id,p_amount:amt,p_note:clean(f.note.value)});
+    if(error){b.disabled=false;b.textContent='Save';$('#xfe').textContent=errMsg(error);return}
+    fees[o.id]={...(fees[o.id]||{area:o.area||'',fee:0}),extra:amt,note:clean(f.note.value)};close();renderReport()})}
+// ---------- delivery areas (owner admins) ----------
+async function loadAreaEditor(){const box=$('#areasBox');if(!box||!isAdmin)return;
+  const {data,error}=await sb.from('delivery_areas').select('name,fee,sort').order('sort');if(error){box.innerHTML=`<p class="err">${esc(errMsg(error))}</p>`;return}
+  box.innerHTML=(data||[]).map(a=>`<div class="arow" data-area="${esc(a.name)}"><b>${esc(a.name)}</b><input type="number" min="0" step="1" inputmode="numeric" value="${num(a.fee)}" aria-label="Fee for ${esc(a.name)}"><span>EGP</span><button class="btn sm" data-asave>Save</button>${a.name==='Other area'?'':'<button class="btn sm bout" data-adel>Remove</button>'}</div>`).join('')
+    +`<form class="arow anew" id="areaNew"><input name="n" placeholder="New area, e.g. Maadi" maxlength="40" required><input name="f" type="number" min="0" step="1" inputmode="numeric" placeholder="Fee" required><span>EGP</span><button class="btn sm pri">+ Add area</button></form><div class="err" id="areaErr"></div>`;
+  $('#areaNew').addEventListener('submit',async e=>{e.preventDefault();const n=clean(e.target.n.value),fee=num(e.target.f.value);if(n.length<2){$('#areaErr').textContent='Write the area name.';return}
+    const mx=Math.max(0,...(data||[]).filter(a=>a.name!=='Other area').map(a=>a.sort));
+    const {error}=await sb.from('delivery_areas').insert({name:n,fee,sort:mx+1});if(error){$('#areaErr').textContent=/duplicate|unique/i.test(error.message)?'That area is already in the list.':errMsg(error);return}
+    await loadAreas();loadAreaEditor();note(n+' added.')})}
 function payDialog(o){if(!o||!canPay)return;const p=payOf(o);
   open(`<h2>Payment · order ${esc(code(o.code))}</h2><p style="margin:0 0 8px">${esc(o.customer)||'—'} · taken by ${esc(o.taken_by)}<br>Order value: <b>${p.value?money(p.value):'no price on this order'}</b></p>
   <form class="f" id="pf"><div class="okind" role="radiogroup" aria-label="Payment">
@@ -615,7 +639,14 @@ async function team(body){const {data,error}=await sb.functions.invoke('team',{b
 // pre-select the company whose name matches what they typed (the owner can still change it)
 const guessCo=t=>{const k=clean(t||'').toLowerCase();if(!k)return '';const m=teams.find(x=>x.name.toLowerCase()===k)||teams.find(x=>x.name.toLowerCase().includes(k)||k.includes(x.name.toLowerCase()));return m?m.id:''};
 async function loadTeams(){const {data}=await sb.from('teams').select('*').order('name');teams=data||[]}
-async function loadTeam(){
+document.addEventListener('click',async e=>{const b=e.target.closest('#areasBox [data-asave],#areasBox [data-adel]');if(!b||!isAdmin)return;
+  const row=b.closest('[data-area]'),n=row.dataset.area;$('#areaErr').textContent='';
+  if(b.dataset.adel!==undefined){if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Tap again to remove';setTimeout(()=>{if(b.isConnected){delete b.dataset.sure;b.textContent='Remove'}},4000);return}
+    const {error}=await sb.from('delivery_areas').delete().eq('name',n);if(error){$('#areaErr').textContent=errMsg(error);return}await loadAreas();loadAreaEditor();note(n+' removed. Old orders keep their fee.');return}
+  const fee=num(row.querySelector('input').value);if(!(fee>=0)){$('#areaErr').textContent='Enter a fee of 0 or more.';return}
+  b.disabled=true;const {error}=await sb.from('delivery_areas').update({fee}).eq('name',n);b.disabled=false;if(error){$('#areaErr').textContent=errMsg(error);return}
+  await loadAreas();b.textContent='Saved ✓';setTimeout(()=>{if(b.isConnected)b.textContent='Save'},1500)});
+async function loadTeam(){loadAreaEditor();
   if(!isAdmin)return;
   await loadTeams();
   const {data,error}=await sb.from('profiles').select('id,username,full_name,role,team_id,created_at,approved,asked_company').order('created_at');
