@@ -14,7 +14,9 @@ const DOMAIN='porcelain.example.com';
 let sb=null,me=null,isAdmin=false,isLead=false,myName='',teams=[],people=[];
 const ROLE_NAME={admin:'Owner admin',lead:'Company admin',staff:'Staff'};
 const teamName=id=>(teams.find(t=>t.id===id)||{}).name||'';
-let prices={},linePrice={},papers={},pays={},canPay=null;
+let prices={},linePrice={},papers={},pays={},canPay=null,fees={},AREAS=['Sheikh Zayed','New Cairo','Masr El Gedida','El Shorouk','New Giza','Alexandria','North Coast','Other area'],AREA_FEE={};
+async function loadAreas(){const {data}=await sb.rpc('delivery_area_names');if(data&&data.length)AREAS=data.map(x=>typeof x==='string'?x:Object.values(x)[0]);
+  if(showPrices()){const {data:f}=await sb.from('delivery_areas').select('name,fee');AREA_FEE={};(f||[]).forEach(r=>AREA_FEE[r.name]=num(r.fee))}}
 const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
 const dUTC=d=>d?new Date(d).toLocaleDateString('en-GB',{timeZone:'UTC',weekday:'short',day:'numeric',month:'short',year:'numeric'}):'';
 const dLoc=d=>d?new Date(d).toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short',year:'numeric'}):'';
@@ -25,7 +27,7 @@ function kindBadge(o){
   if(o.state==='done'){const w={reserved:'Collected',pickup:'Collected',delivery:'Delivered'}[o.kind]||'Done';
     return `<span class="kb kd">✓ ${w}${o.done_at&&o.done_by?' · '+esc(dLoc(o.done_at))+' · by '+esc(o.done_by):''}</span>`}
   if(o.kind==='reserved')return `<span class="kb kr">🔒 Reserved until ${esc(dLoc(o.reserved_until))} · ${daysLeft(o.reserved_until)} day${daysLeft(o.reserved_until)===1?'':'s'} left</span>`;
-  if(o.kind==='delivery')return `<span class="kb kv">🚚 Delivery ${o.deliver_at?esc(dUTC(o.deliver_at)):''}${o.deliver_to?' · to '+esc(o.deliver_to):''}${mapA(o)}</span>`;
+  if(o.kind==='delivery')return `<span class="kb kv">🚚 Delivery ${o.deliver_at?esc(dUTC(o.deliver_at)):''}${o.area?' · '+esc(o.area):''}${o.deliver_to?' · '+esc(o.deliver_to):''}${showPrices()&&fees[o.id]&&fees[o.id].fee?' · fee '+money(fees[o.id].fee):''}${mapA(o)}</span>`;
   return `<span class="kb kp">🏬 Collect from storage house${o.deliver_at?' · '+esc(dUTC(o.deliver_at)):''}</span>`;
 }
 function mapLink(v){v=clean(v);if(!v)return '';const c=v.match(/^(-?\d{1,2}(?:\.\d+)?)\s*,\s*(-?\d{1,3}(?:\.\d+)?)$/);if(c)return `https://www.google.com/maps?q=${c[1]},${c[2]}`;
@@ -37,7 +39,7 @@ function kindFields(cur){cur=cur||{};const k=cur.kind||'reserved',dt=cur.deliver
     <label class="ko"><input type="radio" name="kind" value="pickup"${k==='pickup'?' checked':''}><span><b>🏬 Collect from storage house</b><small>Customer picks it up</small></span></label>
     <label class="ko"><input type="radio" name="kind" value="delivery"${k==='delivery'?' checked':''}><span><b>🚚 Delivery</b><small>We deliver it: where and which day</small></span></label>
     <div class="kx2" data-for="pickup"><label>Pickup day (optional)<input type="date" name="pday" min="${today()}" value="${k==='pickup'?esc(dt):''}"></label></div>
-    <div class="kx2" data-for="delivery"><label>Delivery address<input name="dto" placeholder="Street, area, city" value="${esc(cur.deliver_to||cur.address||'')}"></label><label>Delivery day<input type="date" name="dday" min="${today()}" value="${k==='delivery'?esc(dt):''}"></label>
+    <div class="kx2" data-for="delivery"><label>Area<select name="area" class="sel"><option value="">Choose the area…</option>${AREAS.map(a=>`<option value="${esc(a)}"${cur.area===a?' selected':''}>${esc(a)}${showPrices()&&AREA_FEE[a]?` · fee ${money(AREA_FEE[a])}`:''}</option>`).join('')}</select></label><label>Delivery address<input name="dto" placeholder="Street, building, floor" value="${esc(cur.deliver_to||cur.address||'')}"></label><label>Delivery day<input type="date" name="dday" min="${today()}" value="${k==='delivery'?esc(dt):''}"></label>
       <label>Location on Google Maps (optional)<input name="dloc" inputmode="url" autocomplete="off" placeholder="Paste a Google Maps link" value="${esc(cur.location||'')}"></label>
       <div class="locrow"><button type="button" class="btn sm" data-gps>📍 Use my current location</button><small>In Google Maps: tap the place → Share → Copy link, then paste it here.</small></div><small class="err" data-gpse></small></div>
   </fieldset>`}
@@ -49,8 +51,8 @@ function wireKind(fm){
       err=>{b.disabled=false;b.textContent='📍 Use my current location';er.textContent=err.code===1?'Location permission was refused. Allow it in the browser settings, or paste a link instead.':'Could not get the location. Try again or paste a link.'},{enableHighAccuracy:true,timeout:15000})});
   const upd=()=>{const k=(fm.querySelector('[name=kind]:checked')||{}).value;fm.querySelectorAll('.kx2').forEach(d=>d.hidden=d.dataset.for!==k)};fm.addEventListener('change',e=>{if(e.target.name==='kind')upd()});upd()}
 function readKind(fm){const k=(fm.querySelector('[name=kind]:checked')||{}).value||'reserved';
-  if(k==='delivery'){const to=clean(fm.dto.value),d=fm.dday.value;if(!to||!d)return {err:'For a delivery, fill in the delivery address and the day.'};
-    const loc=mapLink(fm.dloc.value);if(loc===null)return {err:'The location must be a Google Maps link or coordinates like 30.0444, 31.2357.'};return {kind:k,at:d,to,loc}}
+  if(k==='delivery'){const ar=fm.area.value,to=clean(fm.dto.value),d=fm.dday.value;if(!ar)return {err:'For a delivery, choose the area first.'};if(!to||!d)return {err:'For a delivery, fill in the delivery address and the day.'};
+    const loc=mapLink(fm.dloc.value);if(loc===null)return {err:'The location must be a Google Maps link or coordinates like 30.0444, 31.2357.'};return {kind:k,at:d,to,loc,area:ar}}
   if(k==='pickup')return {kind:k,at:fm.pday.value||null,to:''};
   return {kind:'reserved',at:null,to:''}}
 const showPrices=()=>isAdmin||isLead;
@@ -136,7 +138,7 @@ async function boot(session){
   if(!isAdmin&&prof&&prof.approved===false){$('#login').hidden=false;$('#lf').hidden=true;$('#sf').hidden=true;$('#wf').hidden=false;
     $('#wfT').textContent=`Hi ${myName}, your account is waiting for the owner to approve it. You can use the app as soon as the owner approves you.`;return}
   document.body.classList.toggle('staff',!isAdmin);document.body.classList.toggle('plain',!isAdmin&&!isLead);
-  await loadTeams();await loadPrices();
+  await loadTeams();await loadPrices();await loadAreas();
   const tn=teamName(me.team_id);
   $('#who').textContent=`${myName||session.user.email} · ${ROLE_NAME[me.role]||'Staff'}${tn?' · '+tn:''}`;
   $('#tabRep').textContent=isAdmin?'Reports':isLead?'Company report':'My stock outs';
@@ -381,7 +383,7 @@ function orderDialog(){
     const {data,error}=await sb.rpc('take_out',{p_taken_by:by,p_customer:fr,p_phone:ph,p_address:kd.kind==='delivery'?kd.to:'',p_note:nt,p_items:items});
     if(error){btn.disabled=false;btn.textContent='Take all out';$('#oe').textContent=errMsg(error);loadProducts();return}
     lsSet('porcelain-name',by);cart=[];saveCart();
-    const {error:ke}=await sb.rpc('set_order',{p_order:data.id,p_kind:kd.kind,p_at:kd.at,p_to:kd.to,p_loc:kd.loc||''});
+    const {error:ke}=await sb.rpc('set_order',{p_order:data.id,p_kind:kd.kind,p_at:kd.at,p_to:kd.to,p_loc:kd.loc||'',p_area:kd.area||''});
     sb.functions.invoke('notify',{body:{order_id:data.id}}).catch(()=>{});
     if(pf.length)btn.textContent='Uploading papers…';
     const perr=pf.length?await uploadPapers(data.id,pf):[];
@@ -405,6 +407,9 @@ async function loadReport(){
   orders=data||[];linePrice={};
   if(showPrices()&&orders.length){const ids=orders.map(o=>o.id);
     for(let i=0;i<ids.length;i+=150){const {data:lp}=await sb.from('order_prices').select('item_id,price_sqm,amount').in('order_id',ids.slice(i,i+150));(lp||[]).forEach(r=>linePrice[r.item_id]={p:num(r.price_sqm),a:num(r.amount)})}}
+  fees={};
+  if(showPrices()&&orders.length){const ids=orders.map(o=>o.id);
+    for(let i=0;i<ids.length;i+=150){const {data:ff}=await sb.from('order_fees').select('order_id,area,fee').in('order_id',ids.slice(i,i+150));(ff||[]).forEach(f=>fees[f.order_id]={area:f.area,fee:num(f.fee)})}}
   pays={};
   if(isAdmin&&canPay===null){const {data:cp}=await sb.rpc('is_pay_owner');canPay=cp===true}
   if((isAdmin||isLead)&&orders.length){const ids=orders.map(o=>o.id);
@@ -423,7 +428,8 @@ function reportRows(){
   return rows;
 }
 // payments (owner only)
-const orderValue=o=>(o.order_items||o.items||[]).filter(i=>!i.undone).reduce((a,i)=>a+(linePrice[i.id]?linePrice[i.id].a:0),0);
+const feeOf=o=>o.kind==='delivery'&&fees[o.id]?fees[o.id].fee:0;
+const orderValue=o=>(o.order_items||o.items||[]).filter(i=>!i.undone).reduce((a,i)=>a+(linePrice[i.id]?linePrice[i.id].a:0),0)+feeOf(o);
 const payOf=o=>{const p=pays[o.id]||{status:'unpaid',paid:0,note:''};const v=orderValue(o),paid=p.status==='paid'?v:p.status==='partial'?num(p.paid):0;return {...p,value:v,paid,left:Math.max(0,v-paid)}};
 const payOk=o=>{const f=(isAdmin||isLead)?$('#rpay').value:'';if(!f)return true;if(o.state==='expired')return false;return payOf(o).status===f};
 function payBadge(o){if(!(isAdmin||isLead)||o.state==='expired')return '';const p=payOf(o);
@@ -439,7 +445,7 @@ function renderReport(){
   $('#rpp').hidden=!isAdmin&&!isLead;
   $('#rpp').innerHTML='<option value="">Everyone</option>'+names.map(n=>`<option value="${esc(n)}"${n===cur?' selected':''}>${esc(n)}</option>`).join('');
   const rows=reportRows(),sq=rows.reduce((s,w)=>s+num(w.sqm),0),bx=rows.reduce((s,w)=>s+num(w.boxes),0),gs=orderGroups();
-  const SP=showPrices(),val=rows.reduce((s,w)=>s+(w.lp?w.lp.a:0),0),nop=rows.filter(w=>!w.lp).length;
+  const SP=showPrices(),val=rows.reduce((s,w)=>s+(w.lp?w.lp.a:0),0)+gs.filter(o=>o.state!=='expired').reduce((s,o)=>s+feeOf(o),0),nop=rows.filter(w=>!w.lp).length;
   const vis=orders.filter(o=>teamOk(o)&&(o.order_items||[]).some(i=>!i.undone)),nRes=vis.filter(o=>o.kind==='reserved'&&o.state==='open').length,nDel=vis.filter(o=>o.kind==='delivery'&&o.state==='open').length,soon=vis.filter(o=>o.kind==='reserved'&&o.state==='open'&&daysLeft(o.reserved_until)<=2).length;
   $('#rpSum').innerHTML=`<div class="stat"><span>m² taken out</span><b>${f2(sq)}</b></div><div class="stat"><span>Cartons</span><b>${f2(bx)}</b></div><div class="stat"><span>Orders</span><b>${gs.length}</b></div><div class="stat"><span>Reserved now</span><b>${nRes}</b>${soon?`<small class="low">${soon} end within 2 days</small>`:''}</div><div class="stat"><span>Deliveries waiting</span><b>${nDel}</b></div>${(isAdmin||isLead)?(()=>{const live=gs.filter(o=>o.state!=='expired'),due=live.reduce((a,o)=>a+payOf(o).left,0),n=live.filter(o=>payOf(o).status!=='paid').length;return `<div class="stat owe"><span>Not paid yet</span><b>${money(due)}</b><small>${n} order${n===1?'':'s'} not fully paid</small></div>`})():''}${SP?`<div class="stat val"><span>Total value</span><b>${money(val)}</b>${nop?`<small>${nop} line${nop>1?'s':''} without a price</small>`:''}</div>`:''}`;
   const byP={};rows.forEach(w=>{const k=clean(w.by)||'No name';byP[k]=byP[k]||{s:0,a:0};byP[k].s+=num(w.sqm);byP[k].a+=w.lp?w.lp.a:0});
@@ -449,13 +455,13 @@ function renderReport(){
     gs.filter(o=>o.state!=='expired').forEach(o=>{const k=o.team_id?teamName(o.team_id)||'Company':'No company';if(byT[k])byT[k].d+=payOf(o).left});
     teamHtml='<div class="tsum"><b>By company</b>'+Object.entries(byT).sort((a,b)=>b[1].a-a[1].a).map(([n,v])=>`<div><span>${esc(n)}</span><span>${f2(v.s)} m²</span><b>${money(v.a)}${v.d?`<small class="owed">${money(v.d)} not paid</small>`:''}</b></div>`).join('')+'</div>'}
   $('#rpPeople').innerHTML=teamHtml+Object.entries(byP).sort((a,b)=>b[1].s-a[1].s).map(([n,v])=>`<div class="pp"><span>${esc(n)}</span><i><s style="width:${Math.max(2,v.s/mx*100)}%"></s></i><b>${f2(v.s)} m²${SP?`<small class="pv">${money(v.a)}</small>`:''}</b></div>`).join('');
-  $('#moves').innerHTML=gs.length?gs.slice(0,300).map((o,gix)=>{const s=o.items.reduce((a,w)=>a+num(w.sqm),0),b=o.items.reduce((a,w)=>a+num(w.boxes),0),ov=o.items.reduce((a,w)=>a+(linePrice[w.id]?linePrice[w.id].a:0),0);
+  $('#moves').innerHTML=gs.length?gs.slice(0,300).map((o,gix)=>{const s=o.items.reduce((a,w)=>a+num(w.sqm),0),b=o.items.reduce((a,w)=>a+num(w.boxes),0),ov=o.items.reduce((a,w)=>a+(linePrice[w.id]?linePrice[w.id].a:0),0)+(o.state!=='expired'?feeOf(o):0);
     return `<div class="ord"><div class="ordh"><div><b>${esc(o.taken_by)||'No name'}</b> → ${esc(o.customer)||'—'}${o.phone||o.address?`<br><small class="cust">${o.phone?'☎ '+esc(o.phone):''}${o.phone&&o.address?' · ':''}${esc(o.address||'')}</small>`:''}<br><small>${esc(when(o.created_at))} · order ${esc(code(o.code))}${isAdmin&&o.team_id&&teamName(o.team_id)?' · '+esc(teamName(o.team_id)):''}${o.note?' · '+esc(o.note):''}</small></div>
       <div class="ordt"><b>${b} ctn · ${f2(s)} m²</b>${SP&&o.state!=='expired'?`<b class="ov">${money(ov)}</b>`:''}<button class="btn sm" data-slip="${gix}">Print</button></div></div>
       <div class="kline">${kindBadge(o)}${o.state==='open'&&canManage(o)?`<span class="kact"><button class="btn sm" data-kch="${gix}">Change</button>${isAdmin?`<button class="btn sm pri" data-kdone="${gix}">${o.kind==='delivery'?'Mark delivered':'Mark collected'}</button>`:''}</span>`:''}${o.state==='open'&&!isAdmin?'<small class="ko">Waiting for the owner to confirm</small>':''}</div>
       ${payBadge(o)}
       <div class="pap">${papersHtml(o.id,true)}</div>
-      ${o.items.map(w=>{const pc=pieces(w),lp=linePrice[w.id];return `<div class="ordi${w.undone?' gone':''}"><span>${esc(w.tile)}</span><span class="q">${f2(num(w.boxes))} ctn${pc!=null?` · ${pc} tiles`:''} · <b>${f2(num(w.sqm))} m²</b>${SP?(lp?`<br><small>${money(lp.p)}/m² = <b>${money(lp.a)}</b></small>`:'<br><small class="low">no price</small>'):''}</span></div>`}).join('')}</div>`}).join(''):'<p style="color:var(--mute);padding:12px 16px">No stock taken out in this period.</p>';
+      ${o.items.map(w=>{const pc=pieces(w),lp=linePrice[w.id];return `<div class="ordi${w.undone?' gone':''}"><span>${esc(w.tile)}</span><span class="q">${f2(num(w.boxes))} ctn${pc!=null?` · ${pc} tiles`:''} · <b>${f2(num(w.sqm))} m²</b>${SP?(lp?`<br><small>${money(lp.p)}/m² = <b>${money(lp.a)}</b></small>`:'<br><small class="low">no price</small>'):''}</span></div>`}).join('')}${SP&&feeOf(o)&&o.state!=='expired'?`<div class="ordi"><span>🚚 Delivery fee · ${esc(fees[o.id].area)}</span><span class="q"><b>${money(feeOf(o))}</b></span></div>`:''}</div>`}).join(''):'<p style="color:var(--mute);padding:12px 16px">No stock taken out in this period.</p>';
   window.__groups=gs;
   // catch-up box: orders by others since you last looked
   const seen=+(lsGet('porcelain-seen')||0),fresh=(isAdmin||isLead)?orders.filter(o=>+new Date(o.created_at)>seen&&o.user_id!==me.id):[];
@@ -470,7 +476,7 @@ $('#moves').addEventListener('click',async e=>{
     open(`<h2>Order ${esc(code(o.code))}</h2><p style="margin:0 0 8px">${esc(o.customer)} · taken by ${esc(o.taken_by)}</p><form class="f" id="kf">${kindFields(o)}<div class="err" id="ke"></div><div class="row"><button type="button" class="btn" data-close>Cancel</button><button class="btn pri">Save</button></div></form>`);
     const f=$('#kf');wireKind(f);
     f.addEventListener('submit',async ev=>{ev.preventDefault();const kd=readKind(f);if(kd.err){$('#ke').textContent=kd.err;return}
-      const {error}=await sb.rpc('set_order',{p_order:o.id,p_kind:kd.kind,p_at:kd.at,p_to:kd.to,p_loc:kd.loc||''});if(error){$('#ke').textContent=errMsg(error);return}close();loadReport()});return}
+      const {error}=await sb.rpc('set_order',{p_order:o.id,p_kind:kd.kind,p_at:kd.at,p_to:kd.to,p_loc:kd.loc||'',p_area:kd.area||''});if(error){$('#ke').textContent=errMsg(error);return}close();loadReport()});return}
   if(kdn){const o=(window.__groups||[])[+kdn.dataset.kdone];if(!o)return;
     if(!kdn.dataset.sure){kdn.dataset.sure=1;kdn.dataset.t=kdn.textContent;kdn.textContent='Tap again to confirm';setTimeout(()=>{if(kdn.isConnected){delete kdn.dataset.sure;kdn.textContent=kdn.dataset.t}},4000);return}
     kdn.disabled=true;const {error}=await sb.rpc('finish_order',{p_order:o.id});if(error){kdn.disabled=false;kdn.textContent=errMsg(error);return}loadReport();return}
@@ -573,7 +579,7 @@ function printHtml(title,body,pre){
 function printSlip(o){
   const ws=o.order_items||[],bx=ws.reduce((s,w)=>s+num(w.boxes),0),sq=ws.reduce((s,w)=>s+num(w.sqm),0),pc=ws.map(pieces),pcT=pc.every(x=>x!=null)?pc.reduce((a,b)=>a+b,0):null;
   printHtml('Stock out slip '+code(o.code),`<h1>Stock out slip</h1><div class="sub">Order ${esc(code(o.code))}</div>
-  <div class="meta"><b>Date</b><span>${esc(new Date(o.created_at).toLocaleString('en-GB',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'}))}</span><b>Taken by</b><span>${esc(o.taken_by)}</span><b>Customer</b><span>${esc(o.customer)}</span>${o.phone?`<b>Phone</b><span>${esc(o.phone)}</span>`:''}${o.address?`<b>Address</b><span>${esc(o.address)}</span>`:''}${o.note?`<b>Note</b><span>${esc(o.note)}</span>`:''}<b>Order type</b><span>${o.kind==='reserved'?'Reserved until '+esc(dLoc(o.reserved_until)):o.kind==='delivery'?'Delivery '+esc(dUTC(o.deliver_at))+(o.deliver_to?' to '+esc(o.deliver_to):'')+(o.location?'<br>Map: '+esc(o.location):''):'Collect from storage house'+(o.deliver_at?' · '+esc(dUTC(o.deliver_at)):'')}${o.state==='done'?' (done)':o.state==='expired'?' (expired, back in stock)':''}</span></div>
+  <div class="meta"><b>Date</b><span>${esc(new Date(o.created_at).toLocaleString('en-GB',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'}))}</span><b>Taken by</b><span>${esc(o.taken_by)}</span><b>Customer</b><span>${esc(o.customer)}</span>${o.phone?`<b>Phone</b><span>${esc(o.phone)}</span>`:''}${o.address?`<b>Address</b><span>${esc(o.address)}</span>`:''}${o.note?`<b>Note</b><span>${esc(o.note)}</span>`:''}<b>Order type</b><span>${o.kind==='reserved'?'Reserved until '+esc(dLoc(o.reserved_until)):o.kind==='delivery'?'Delivery '+esc(dUTC(o.deliver_at))+(o.area?' · '+esc(o.area):'')+(o.deliver_to?' to '+esc(o.deliver_to):'')+(showPrices()&&fees[o.id]&&fees[o.id].fee?'<br>Delivery fee: '+esc(money(fees[o.id].fee)):'')+(o.location?'<br>Map: '+esc(o.location):''):'Collect from storage house'+(o.deliver_at?' · '+esc(dUTC(o.deliver_at)):'')}${o.state==='done'?' (done)':o.state==='expired'?' (expired, back in stock)':''}</span></div>
   <table><thead><tr><th>#</th><th>Tile</th><th>Size (cm)</th><th class="n">Cartons</th><th class="n">Tiles (pieces)</th><th class="n">m²</th></tr></thead><tbody>
   ${ws.map((w,i)=>`<tr><td>${i+1}</td><td>${esc(w.tile)}<br><small>${esc(w.grp)}</small></td><td>${num(w.len)&&num(w.wid)?esc(num(w.len))+' × '+esc(num(w.wid)):''}</td><td class="n">${f2(num(w.boxes))}</td><td class="n">${pc[i]==null?'—':pc[i]}</td><td class="n">${f2(num(w.sqm))}</td></tr>`).join('')}
   </tbody><tfoot><tr><td colspan="3">Total</td><td class="n">${f2(bx)}</td><td class="n">${pcT==null?'—':pcT}</td><td class="n">${f2(sq)}</td></tr></tfoot></table>
