@@ -184,8 +184,14 @@ function swatch(p){const k=picOf(p),e=picEnt(p);
     return `<button class="ph" data-pic="${esc(p.id)}" aria-label="Show picture of ${esc(p.name)}" style="background-size:${c*56}px ${r*56}px;background-position:-${(i%c)*56}px -${Math.floor(i/c)*56}px"></button>`}
   const L=num(p.len)||60,W=num(p.wid)||60,m=Math.max(L,W),w=Math.round(40*W/m),h=Math.round(40*L/m);
   return `<span class="sw"><i style="width:${w}px;height:${h}px;background:${esc(p.color||'#d9d4cc')}"></i></span>`}
+// sheets in size order (small to big), then Wood, 2 cm and Special Pieces; tiles inside a sheet by size, then name
+const GRP_LAST={'Wood':1,'2 cm':2,'Special Pieces':3};
+function grpRank(g){g=String(g||'');if(GRP_LAST[g])return 1e9+GRP_LAST[g];const m=g.match(/(\d+(?:\.\d+)?)\s*x\s*(\d+(?:\.\d+)?)/i);return m?(+m[1])*(+m[2])+Math.max(+m[1],+m[2])/1000:5e8}
+const grpSort=(a,b)=>grpRank(a)-grpRank(b)||String(a).localeCompare(String(b));
+const sizeOf=p=>num(p.len)*num(p.wid);
+const tileSort=(a,b)=>grpSort(a.group,b.group)||sizeOf(a)-sizeOf(b)||Math.max(num(a.len),num(a.wid))-Math.max(num(b.len),num(b.wid))||String(a.name).localeCompare(String(b.name));
 function render(){
-  const all=products.filter(p=>stock(p)>0).sort((a,b)=>String(a.group).localeCompare(String(b.group))||String(a.name).localeCompare(String(b.name)));
+  const all=products.filter(p=>stock(p)>0).sort(tileSort);
   const groups=[...new Set(all.map(p=>p.group||''))].filter(Boolean);
   if(grp&&!groups.includes(grp))grp='';
   $('#chips').innerHTML=groups.length>1?['',...groups].map(g=>`<button class="chip${g===grp?' on':''}" data-g="${esc(g)}">${g?esc(g):'All sheets'}</button>`).join(''):'';
@@ -797,9 +803,9 @@ async function loadXlFile(){
 }
 function liveBook(){
   const wb=XLSX.utils.book_new(),used=new Set();
-  const groups=[...new Set(products.map(p=>p.group||'Tiles'))].sort((a,b)=>a.localeCompare(b));
+  const groups=[...new Set(products.map(p=>p.group||'Tiles'))].sort(grpSort);
   for(const g of groups){
-    const list=products.filter(p=>(p.group||'Tiles')===g).sort((a,b)=>String(a.name).localeCompare(String(b.name)));
+    const list=products.filter(p=>(p.group||'Tiles')===g).sort(tileSort);
     const rows=[['Name','Code','Length cm','Width cm','Pieces / carton','m² / carton','Cartons','m² in stock','Location','Body','Type','Finish','Use','Rectified','Thickness mm','Look','Absorption']];
     list.forEach(p=>{const x=sp(p);rows.push([p.name,p.code||'',p.len||'',p.wid||'',p.pcs||'',Math.round(sqmBox(p)*1000)/1000,stock(p),Math.round(stockSqm(p)*100)/100,p.loc||'',x.body||'',x.family||'',x.finish||'',x.use||'',x.rectified||'',x.thickness||'',x.appearance||'',x.absorption||''])});
     rows.push(['Total','','','','','',list.reduce((s,p)=>s+stock(p),0),Math.round(list.reduce((s,p)=>s+stockSqm(p),0)*100)/100,'']);
