@@ -191,28 +191,29 @@ const grpSort=(a,b)=>grpRank(a)-grpRank(b)||String(a).localeCompare(String(b));
 const sizeOf=p=>num(p.len)*num(p.wid);
 const tileSort=(a,b)=>grpSort(a.group,b.group)||sizeOf(a)-sizeOf(b)||Math.max(num(a.len),num(a.wid))-Math.max(num(b.len),num(b.wid))||String(a.name).localeCompare(String(b.name));
 function render(){
-  const all=products.filter(p=>stock(p)>0).sort(tileSort);
-  const groups=[...new Set(all.map(p=>p.group||''))].filter(Boolean);
+  const ZS='Zero stock',isZ=grp===ZS,zeroAll=products.filter(p=>!(stock(p)>0));
+  const all=(isZ?zeroAll:products.filter(p=>stock(p)>0)).sort(tileSort);
+  const groups=[...new Set(products.filter(p=>stock(p)>0).map(p=>p.group||''))].filter(Boolean).sort(grpSort);if(zeroAll.length)groups.push(ZS);
   if(grp&&!groups.includes(grp))grp='';
   $('#chips').innerHTML=groups.length>1?['',...groups].map(g=>`<button class="chip${g===grp?' on':''}" data-g="${esc(g)}">${g?esc(g):'All sheets'}</button>`).join(''):'';
   const q=qtxt.toLowerCase();
   const fb=$('#fb').value;
   const bodies=[...new Set(products.map(p=>sp(p).body).filter(Boolean))].sort();$('#fb').hidden=!bodies.length;
   if(bodies.join('|')!==$('#fb').dataset.k){$('#fb').dataset.k=bodies.join('|');$('#fb').innerHTML='<option value="">All bodies</option>'+bodies.map(b=>`<option${b===fb?' selected':''}>${esc(b)}</option>`).join('')}
-  const list=all.filter(p=>(!grp||p.group===grp)&&(!fb||sp(p).body===fb)&&(!q||[p.name,p.code,p.loc,p.group,`${p.len}x${p.wid}`,...Object.values(sp(p))].join(' ').toLowerCase().includes(q)));
+  const list=all.filter(p=>(!grp||isZ||p.group===grp)&&(!fb||sp(p).body===fb)&&(!q||[p.name,p.code,p.loc,p.group,`${p.len}x${p.wid}`,...Object.values(sp(p))].join(' ').toLowerCase().includes(q)));
   $('#scope').textContent=grp?'Showing '+grp:'All sheets';
   $('#rows').innerHTML=list.slice(0,600).map(p=>{const b=stock(p);return `<tr>
-    <td class="first"><div class="tile">${swatch(p)}<div><button class="tname" data-info="${esc(p.id)}">${esc(p.name)}</button><small>${esc([grp?'':p.group,p.code,p.loc].filter(Boolean).join(' · '))}</small>${specLine(p)?`<small class="spl">${esc(specLine(p))}</small>`:''}${isAdmin&&prices[p.id]!=null?`<small class="prl">${money(prices[p.id])} / m²</small>`:''}</div></div></td>
+    <td class="first"><div class="tile">${swatch(p)}<div><button class="tname" data-info="${esc(p.id)}">${esc(p.name)}</button><small>${esc([grp&&!isZ?'':p.group,p.code,p.loc].filter(Boolean).join(' · '))}</small>${specLine(p)?`<small class="spl">${esc(specLine(p))}</small>`:''}${isAdmin&&prices[p.id]!=null?`<small class="prl">${money(prices[p.id])} / m²</small>`:''}</div></div></td>
     <td data-l="Size (cm)" style="white-space:nowrap">${p.len&&p.wid?esc(p.len)+' × '+esc(p.wid):'—'}</td>
     <td class="n" data-l="m² / box">${f2(sqmBox(p))}</td>
     <td class="n ${p.min&&b<=p.min?'low':''}" data-l="Cartons">${f2(b)}</td>
     <td class="n" data-l="m² in stock"><b>${f2(b*sqmBox(p))}</b></td>
-    <td><div class="acts">${isAdmin?`<button class="btn bin" data-a="in" data-id="${esc(p.id)}">In</button>`:''}<button class="btn bout" data-a="cart" data-id="${esc(p.id)}">${cart.some(c=>c.pid===p.id)?'In order ✓':'Take out'}</button>${isAdmin?`<button class="btn" data-a="edit" data-id="${esc(p.id)}">Edit</button>`:''}</div></td></tr>`}).join('');
+    <td><div class="acts">${isAdmin?`<button class="btn bin" data-a="in" data-id="${esc(p.id)}">In</button>`:''}${b>0?`<button class="btn bout" data-a="cart" data-id="${esc(p.id)}">${cart.some(c=>c.pid===p.id)?'In order ✓':'Take out'}</button>`:''}${isAdmin?`<button class="btn" data-a="edit" data-id="${esc(p.id)}">Edit</button>`:''}</div></td></tr>`}).join('');
   $('#empty').style.display=list.length?'none':'block';
-  $('#empty').textContent=all.length?'No tiles match your search.':(products.length?'Nothing in stock right now.':'Loading the stock…');
-  const vw=all.filter(p=>!grp||p.group===grp);
-  const zero=products.filter(p=>!(stock(p)>0)&&(!grp||p.group===grp)).length;
-  $('#hid').textContent=zero?`${zero} tile${zero>1?'s':''} with 0 cartons hidden`:'';
+  $('#empty').textContent=all.length?'No tiles match your search.':(isZ?'No tiles with 0 cartons.':(products.length?'Nothing in stock right now.':'Loading the stock…'));
+  const vw=all.filter(p=>!grp||isZ||p.group===grp);
+  const zero=isZ?0:zeroAll.filter(p=>!grp||p.group===grp).length;
+  $('#hid').textContent=isZ?`${zeroAll.length} tile${zeroAll.length>1?'s':''} with 0 cartons`:(zero?`${zero} tile${zero>1?'s':''} with 0 cartons hidden (see the Zero stock sheet)`:'');
   $('#sTypes').textContent=vw.length;
   $('#sBoxes').textContent=f2(vw.reduce((s,p)=>s+stock(p),0));
   $('#sSqm').textContent=f2(vw.reduce((s,p)=>s+stockSqm(p),0));
