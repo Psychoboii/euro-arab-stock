@@ -8,7 +8,7 @@ self.addEventListener('push',e=>{
   const m=body.match(/^(.+?) took out (.+)$/);
   if(m){const code=(title.match(/order\s+(\w+)/i)||[])[1];title='📦 '+m[1]+' took from the stock';body='Took out '+m[2]+(code?' · Order '+code:'')}
   else if(/working/.test(body))title='🔔 Test: notifications work';
-  e.waitUntil(self.registration.showNotification(title,{body,icon:'icon-192.png',badge:'badge-96.png',data:{url:d.url||'./'},tag:'stock-'+Date.now(),renotify:true,silent:false,requireInteraction:true,vibrate:[400,150,400,150,400]}));
+  e.waitUntil(self.registration.showNotification(title,{body,icon:'icon-192-v2.png',badge:'badge-96-v2.png',data:{url:d.url||'./'},tag:'stock-'+Date.now(),renotify:true,silent:false,requireInteraction:true,vibrate:[400,150,400,150,400]}));
 });
 self.addEventListener('notificationclick',e=>{
   e.notification.close();const url=new URL(e.notification.data&&e.notification.data.url||'./',self.registration.scope).href;
