@@ -58,6 +58,9 @@ function readKind(fm){const k=(fm.querySelector('[name=kind]:checked')||{}).valu
   return {kind:'reserved',at:null,to:''}}
 const showPrices=()=>isAdmin||isLead;
 const money=x=>Number(x||0).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})+' EGP';
+let locs={};
+async function loadLocs(){locs={};if(!isAdmin)return;const {data}=await sb.from('tile_locations').select('product_id,loc');(data||[]).forEach(r=>locs[r.product_id]=r.loc||'')}
+async function saveLoc(id,loc){if(!isAdmin)return null;loc=clean(loc||'');if((locs[id]||'')===loc)return null;const {error}=loc?await sb.from('tile_locations').upsert({product_id:id,loc,updated_at:new Date().toISOString()}):await sb.from('tile_locations').delete().eq('product_id',id);if(!error){if(loc)locs[id]=loc;else delete locs[id]}return error}
 async function loadPrices(){if(!isAdmin)return;const {data}=await sb.from('prices').select('product_id,price_sqm');prices={};(data||[]).forEach(r=>prices[r.product_id]=num(r.price_sqm))}
 let products=[],orders=[],movesH=[],logs=[],qtxt='',grp='',pics={};
 let cart=[];try{cart=JSON.parse(lsGet('porcelain-cart')||'[]')}catch(e){cart=[]}
@@ -75,8 +78,8 @@ const SPEC=[['body','Body'],['family','Type'],['finish','Finish'],['use','Use'],
 const BODIES=['Colour body','Standard body','White body','Red body','Full body'];
 const sp=p=>p.specs||{};
 const specLine=p=>{const x=sp(p);return [x.body,x.finish,x.rectified==='Yes'?'Rectified':'',x.thickness?x.thickness+' mm':''].filter(Boolean).join(' · ')};
-const fromDb=r=>({id:r.id,name:r.name,group:r.grp||'',code:r.code||'',loc:r.loc||'',len:num(r.len),wid:num(r.wid),pcs:num(r.pcs),sqmBox:num(r.sqm_box),boxes:num(r.boxes),min:num(r.min_boxes),color:r.color||'#d9d4cc',pic:r.pic||'',specs:r.specs&&typeof r.specs==='object'?r.specs:{}});
-const toDb=p=>({id:p.id,name:p.name,grp:p.group||'',code:p.code||'',loc:p.loc||'',len:num(p.len),wid:num(p.wid),pcs:num(p.pcs),sqm_box:num(p.sqmBox),boxes:Math.max(0,Math.round(num(p.boxes))),min_boxes:Math.round(num(p.min)),color:p.color||'#d9d4cc',pic:p.pic||null,specs:p.specs&&Object.keys(p.specs).length?p.specs:null});
+const fromDb=r=>({id:r.id,name:r.name,group:r.grp||'',code:r.code||'',loc:locs[r.id]||r.loc||'',len:num(r.len),wid:num(r.wid),pcs:num(r.pcs),sqmBox:num(r.sqm_box),boxes:num(r.boxes),min:num(r.min_boxes),color:r.color||'#d9d4cc',pic:r.pic||'',specs:r.specs&&typeof r.specs==='object'?r.specs:{}});
+const toDb=p=>({id:p.id,name:p.name,grp:p.group||'',code:p.code||'',loc:'',len:num(p.len),wid:num(p.wid),pcs:num(p.pcs),sqm_box:num(p.sqmBox),boxes:Math.max(0,Math.round(num(p.boxes))),min_boxes:Math.round(num(p.min)),color:p.color||'#d9d4cc',pic:p.pic||null,specs:p.specs&&Object.keys(p.specs).length?p.specs:null});
 const pieces=it=>{const p=num(it.pcs);if(p>0)return Math.round(num(it.boxes)*p);const a=num(it.len)*num(it.wid)/1e4;return a>0?Math.round(num(it.sqm)/a):null};
 const itemCalc=(it,p)=>{const per=sqmBox(p),v=num(it.q);const boxes=v>0?(it.unit==='boxes'?Math.ceil(v-1e-9):(per>0?Math.ceil(v/per-1e-9):0)):0;return{boxes,sqm:Math.round(boxes*per*1000)/1000,per}};
 function note(t){const n=$('#note');n.textContent=t;n.style.display=t?'block':'none'}
@@ -139,7 +142,7 @@ async function boot(session){
   if(!isAdmin&&prof&&prof.approved===false){$('#login').hidden=false;$('#lf').hidden=true;$('#sf').hidden=true;$('#wf').hidden=false;
     $('#wfT').textContent=`Hi ${myName}, your account is waiting for the owner to approve it. You can use the app as soon as the owner approves you.`;return}
   document.body.classList.toggle('staff',!isAdmin);document.body.classList.toggle('plain',!isAdmin&&!isLead);
-  await loadTeams();await loadPrices();await loadAreas();
+  await loadTeams();await loadPrices();await loadLocs();await loadAreas();
   const tn=teamName(me.team_id);
   $('#who').textContent=`${myName||session.user.email} · ${ROLE_NAME[me.role]||'Staff'}${tn?' · '+tn:''}`;
   $('#tabRep').textContent=isAdmin?'Reports':isLead?'Company report':'My stock outs';
@@ -278,7 +281,7 @@ function editDialog(p){
   open(`<h2>${n?'Add tile':'Edit tile'}</h2><form class="f" id="ef">
    <label>Name<input name="name" required value="${esc(p.name)}" placeholder="e.g. Carrara white matt"></label>
    <label>Sheet / collection<input name="group" value="${esc(p.group)}"></label>
-   <div class="two"><label>Code<input name="code" value="${esc(p.code)}"></label><label>Location<input name="loc" value="${esc(p.loc)}" placeholder="Shelf A3"></label></div>
+   <div class="two"><label>Code<input name="code" value="${esc(p.code)}"></label>${isAdmin?`<label>Location <small>(only owner admins see it)</small><input name="loc" value="${esc(p.loc)}" placeholder="Warehouse 4"></label>`:'<span></span>'}</div>
    <div class="two"><label>Length (cm)<input name="len" inputmode="decimal" value="${esc(p.len||'')}"></label><label>Width (cm)<input name="wid" inputmode="decimal" value="${esc(p.wid||'')}"></label><label>Pieces / carton<input name="pcs" inputmode="decimal" value="${esc(p.pcs||'')}"></label></div>
    <div class="two"><label>m² per carton<input name="sqmBox" inputmode="decimal" value="${p.sqmBox>0?esc(p.sqmBox):''}" placeholder="auto"></label><label>Cartons in stock now<input name="boxes" inputmode="numeric" value="${n?0:esc(stock(p))}"></label><label>Warn below (cartons)<input name="min" inputmode="numeric" value="${esc(p.min||'')}"></label></div>
    <div class="picbox"><span>Picture</span><div class="picrow"><div class="picprev" id="pp"></div><div class="picbtns"><label class="btn">Take or choose photo<input type="file" id="pf" accept="image/*" hidden></label><button type="button" class="btn" id="prm">Remove picture</button></div></div><small id="pmsg"></small></div>
@@ -289,7 +292,7 @@ function editDialog(p){
    <label>Swatch colour (when there is no picture)<input name="color" type="color" value="${esc(p.color||'#d9d4cc')}"></label>
    <div class="calc" id="ec"></div><div class="err" id="ee"></div>
    <div class="row">${n?'':'<button type="button" class="btn bout" id="delB" style="margin-inline-end:auto">Delete</button>'}<button type="button" class="btn" data-close>Cancel</button><button class="btn pri">Save</button></div></form>`);
-  const fm=$('#ef'),read=()=>{const o={...p};for(const k of['name','group','code','loc','color'])o[k]=clean(fm[k].value);for(const k of['len','wid','pcs','sqmBox','min'])o[k]=num(fm[k].value);o.boxes=Math.max(0,Math.round(num(fm.boxes.value)));const x={};SPEC.forEach(([k])=>{const v=clean(fm['sp_'+k].value);if(v)x[k]=v});o.specs=x;return o};
+  const fm=$('#ef'),read=()=>{const o={...p};for(const k of['name','group','code','loc','color'])if(fm[k])o[k]=clean(fm[k].value);for(const k of['len','wid','pcs','sqmBox','min'])o[k]=num(fm[k].value);o.boxes=Math.max(0,Math.round(num(fm.boxes.value)));const x={};SPEC.forEach(([k])=>{const v=clean(fm['sp_'+k].value);if(v)x[k]=v});o.specs=x;return o};
   const upd=()=>{const o=read();$('#ec').innerHTML=`<span class="big">${f2(sqmBox(o))} m² per carton</span>${f2(sqmBox(o)*o.boxes)} m² in stock`};
   fm.addEventListener('input',upd);upd();
   let newBlob=null,newUrl='',picVal=p.pic||'';
@@ -311,6 +314,7 @@ function editDialog(p){
       o.pic=sb.storage.from('tile-pics').getPublicUrl(path).data.publicUrl}
     else o.pic=picVal||'';
     const {error}=await sb.from('products').upsert(toDb(o));if(error){$('#ee').textContent='Could not save: '+error.message;return}
+    {const le=await saveLoc(o.id,o.loc);if(le){$('#ee').textContent='Tile saved, but the location was not: '+le.message;return}}
     {const pv=clean(fm.price.value).replace(/,/g,'');if(pv===''){if(prices[o.id]!=null){await sb.from('prices').delete().eq('product_id',o.id);delete prices[o.id]}}
      else if(!isNaN(+pv)&&+pv>=0&&+pv!==prices[o.id]){const {error:pe}=await sb.from('prices').upsert({product_id:o.id,price_sqm:+pv,updated_at:new Date().toISOString()});if(pe){$('#ee').textContent='Tile saved, but the price was not: '+pe.message;return}prices[o.id]=+pv}}
     await addLog(n?'add':'edit',(n?'Added ':'Edited ')+o.name,was?[was]:[],n?[o.id]:[]);
@@ -924,6 +928,7 @@ $('#xl').addEventListener('change',async e=>{
       const ids=new Set(products.map(x=>x.id)),before=products.filter(x=>list.some(y=>y.id===x.id));
       for(let i=0;i<list.length;i+=200){b.textContent=`Importing ${Math.min(i+200,list.length)}/${list.length}`;
         const {error}=await sb.from('products').upsert(list.slice(i,i+200).map(toDb));if(error){$('#ie').textContent='Stopped: '+error.message;b.disabled=false;b.textContent='Import';return}}
+      if(isAdmin){const lr=list.filter(x=>clean(x.loc||'')).map(x=>({product_id:x.id,loc:clean(x.loc),updated_at:new Date().toISOString()}));for(let i=0;i<lr.length;i+=200)await sb.from('tile_locations').upsert(lr.slice(i,i+200))}
       await addLog('import',`Imported ${list.length} tiles from Excel`,before,list.filter(x=>!ids.has(x.id)).map(x=>x.id));
       saveXlFile(file).catch(()=>{});
       grp='';await loadProducts();loadHistory();close()});
