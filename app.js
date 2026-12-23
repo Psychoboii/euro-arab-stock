@@ -69,7 +69,8 @@ const sqmBox=p=>p.sqmBox>0?p.sqmBox:(num(p.len)*num(p.wid)/10000)*num(p.pcs);
 const stock=p=>num(p.boxes);
 const stockSqm=p=>sqmBox(p)*stock(p);
 const nrm=v=>String(v??'').replace(/\s+/g,' ').trim();
-const picEnt=p=>(pics.map||{})[(nrm(p.group)+'|'+nrm(p.name)).toLowerCase()];
+// pictures follow the tile id, so moving a tile to another sheet keeps its picture
+const picEnt=p=>{const m=pics.map||{};if(!pics._id){pics._id={};Object.values(m).forEach(v=>{if(v&&v[0])pics._id[v[0]]=v})}return pics._id[p.id]||m[(nrm(p.group)+'|'+nrm(p.name)).toLowerCase()]};
 const picOf=p=>{const e=picEnt(p);return e?e[0]:null};
 const ownPic=p=>p.pic&&p.pic!=='none'?p.pic:'';
 const bigSrc=p=>{if(ownPic(p))return ownPic(p);if(p.pic==='none')return'';const k=picOf(p);return k&&/^k\d+$/.test(k)?`l-${k}.jpg`:''};
