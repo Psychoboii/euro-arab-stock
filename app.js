@@ -11,8 +11,8 @@ const lsGet=k=>{try{return localStorage.getItem(k)}catch(e){return null}},lsSet=
 const COLORS=['#d9d4cc','#b9b3aa','#8e8a85','#e9e6df','#c7b299','#6e6a66','#a8b4b8','#efe9e0'];
 const DOMAIN='porcelain.example.com';
 
-let sb=null,me=null,isAdmin=false,isLead=false,myName='',teams=[],people=[];
-const ROLE_NAME={admin:'Owner admin',lead:'Company admin',staff:'Staff'};
+let sb=null,me=null,isAdmin=false,isLead=false,isSub=false,isMgr=false,myName='',teams=[],people=[];
+const ROLE_NAME={admin:'Owner admin',lead:'Company admin',sub:'Company sub-owner',staff:'Staff'};
 const teamName=id=>(teams.find(t=>t.id===id)||{}).name||'';
 let prices={},linePrice={},papers={},pays={},canPay=null,fees={},AREAS=['Sheikh Zayed','New Cairo','Masr El Gedida','El Shorouk','New Giza','Alexandria','North Coast','Other area'],AREA_FEE={};
 async function loadAreas(){const {data}=await sb.rpc('delivery_area_names');if(data&&data.length)AREAS=data.map(x=>typeof x==='string'?x:Object.values(x)[0]);
@@ -21,7 +21,7 @@ const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth
 const dUTC=d=>d?new Date(d).toLocaleDateString('en-GB',{timeZone:'UTC',weekday:'short',day:'numeric',month:'short',year:'numeric'}):'';
 const dLoc=d=>d?new Date(d).toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short',year:'numeric'}):'';
 const daysLeft=d=>Math.max(0,Math.ceil((new Date(d)-Date.now())/864e5));
-const canManage=o=>o.user_id===me.id||isAdmin||(isLead&&o.team_id&&o.team_id===me.team_id);
+const canManage=o=>o.user_id===me.id||isAdmin||(isMgr&&o.team_id&&o.team_id===me.team_id);
 function kindBadge(o){
   if(o.state==='expired')return `<span class="kb kx">⏰ Reservation expired: put back in stock automatically${o.done_at?' on '+esc(dLoc(o.done_at)):''}</span>`;
   if(o.state==='done'){const w={reserved:'Collected',pickup:'Collected',delivery:'Delivered'}[o.kind]||'Done';
@@ -139,25 +139,25 @@ $('#logout').addEventListener('click',async()=>{await sb.auth.signOut();location
 async function boot(session){
   $('#login').hidden=true;
   const {data:prof}=await sb.from('profiles').select('*').eq('id',session.user.id).single();
-  me={id:session.user.id,...(prof||{})};isAdmin=me.role==='admin';isLead=me.role==='lead';myName=me.full_name||me.username||'';
+  me={id:session.user.id,...(prof||{})};isAdmin=me.role==='admin';isLead=me.role==='lead';isSub=me.role==='sub';isMgr=isLead||isSub;myName=me.full_name||me.username||'';
   if(!isAdmin&&prof&&prof.approved===false){$('#login').hidden=false;$('#lf').hidden=true;$('#sf').hidden=true;$('#wf').hidden=false;
     $('#wfT').textContent=`Hi ${myName}, your account is waiting for the owner to approve it. You can use the app as soon as the owner approves you.`;return}
   document.body.classList.toggle('staff',!isAdmin);document.body.classList.toggle('plain',!isAdmin&&!isLead);
   await loadTeams();await loadPrices();await loadLocs();await loadAreas();
   const tn=teamName(me.team_id);
   $('#who').textContent=`${myName||session.user.email} · ${ROLE_NAME[me.role]||'Staff'}${tn?' · '+tn:''}`;
-  $('#tabRep').textContent=isAdmin?'Reports':isLead?'Company report':'My stock outs';
-  $('#repH').textContent=isAdmin?'Stock out report':isLead?`${tn||'Company'} report`:'My stock outs';
-  $('#repP').textContent=isAdmin?'Everyone, every company. Who took what, how many m², and when.':isLead?(tn?`Only ${tn}. Who in your company took what, how many m², and when.`:'You are not in a company yet, so you only see your own stock-outs. Ask the owner to put you in a company.'):'Only what you took out yourself.';
+  $('#tabRep').textContent=isAdmin?'Reports':isMgr?'Company report':'My stock outs';
+  $('#repH').textContent=isAdmin?'Stock out report':isMgr?`${tn||'Company'} report`:'My stock outs';
+  $('#repP').textContent=isAdmin?'Everyone, every company. Who took what, how many m², and when.':isMgr?(tn?`Only ${tn}. Who in your company took what, how many m², and when.`:'You are not in a company yet, so you only see your own stock-outs. Ask the owner to put you in a company.'):'Only what you took out yourself.';
   await loadProducts();
   sb.channel('stock').on('postgres_changes',{event:'*',schema:'public',table:'products'},p=>{
     if(p.eventType==='DELETE'){products=products.filter(x=>x.id!==p.old.id)}
     else{const r=fromDb(p.new),i=products.findIndex(x=>x.id===r.id);i<0?products.push(r):products[i]=r}
     render();
   }).subscribe();
-  if(!isAdmin&&!isLead){loadReport()}
+  if(!isAdmin&&!isMgr){loadReport()}
   checkPending();
-  if(isLead){
+  if(isMgr){
     await loadReport();
     sb.channel('orders').on('postgres_changes',{event:'INSERT',schema:'public',table:'orders'},async p=>{
       await loadReport();const o=orders.find(x=>x.id===p.new.id);if(o&&o.user_id!==me.id)toastOrder(o);
@@ -455,7 +455,7 @@ function renderReport(){
   if(!me)return;
   if(isAdmin){const ct=$('#rpt').value;$('#rpt').innerHTML='<option value="">All companies</option>'+teams.map(t=>`<option value="${esc(t.id)}"${t.id===ct?' selected':''}>${esc(t.name)}</option>`).join('')+`<option value="none"${ct==='none'?' selected':''}>No company</option>`;$('#rpt').hidden=!teams.length}
   const names=[...new Set(orders.filter(teamOk).map(o=>clean(o.taken_by).toLowerCase()).filter(Boolean))].sort(),cur=$('#rpp').value;
-  $('#rpp').hidden=!isAdmin&&!isLead;
+  $('#rpp').hidden=!isAdmin&&!isMgr;
   $('#rpp').innerHTML='<option value="">Everyone</option>'+names.map(n=>`<option value="${esc(n)}"${n===cur?' selected':''}>${esc(n)}</option>`).join('');
   const rows=reportRows(),sq=rows.reduce((s,w)=>s+num(w.sqm),0),bx=rows.reduce((s,w)=>s+num(w.boxes),0),gs=orderGroups();
   const SP=showPrices(),val=rows.reduce((s,w)=>s+(w.lp?w.lp.a:0),0)+gs.filter(o=>o.state!=='expired').reduce((s,o)=>s+feeOf(o),0),nop=rows.filter(w=>!w.lp).length;
@@ -478,7 +478,7 @@ function renderReport(){
       ${o.items.map(w=>{const pc=pieces(w),lp=linePrice[w.id];return `<div class="ordi${w.undone?' gone':''}"><span>${esc(w.tile)}</span><span class="q">${f2(num(w.boxes))} ctn${pc!=null?` · ${pc} tiles`:''} · <b>${f2(num(w.sqm))} m²</b>${SP?(lp?`<br><small>${money(lp.p)}/m² = <b>${money(lp.a)}</b></small>`:'<br><small class="low">no price</small>'):''}</span></div>`}).join('')}${SP&&o.kind==='delivery'&&o.state!=='expired'&&fees[o.id]&&fees[o.id].fee?`<div class="ordi"><span>🚚 Delivery fee · ${esc(fees[o.id].area)}</span><span class="q"><b>${money(fees[o.id].fee)}</b></span></div>`:''}${SP&&o.kind==='delivery'&&o.state!=='expired'&&fees[o.id]&&fees[o.id].extra?`<div class="ordi"><span>➕ Extra charge${fees[o.id].note?' · '+esc(fees[o.id].note):''}</span><span class="q"><b>${money(fees[o.id].extra)}</b></span></div>`:''}${SP&&o.kind==='delivery'&&o.state!=='expired'&&o.area&&!(fees[o.id]&&fees[o.id].fee)?`<div class="ordi nofee"><span>⚠ Delivery fee not set · ${esc(o.area)}</span><span class="q">${isAdmin?'':'<small>the owner will add it</small>'}</span></div>`:''}${isAdmin&&o.kind==='delivery'&&o.state!=='expired'?`<div class="xfee">${o.area?`<button class="btn sm${fees[o.id]&&fees[o.id].fee?'':' pri'}" data-dfee="${esc(o.id)}">${fees[o.id]&&fees[o.id].fee?'Change delivery fee':'Set delivery fee'}</button>`:''}<button class="btn sm" data-xfee="${esc(o.id)}">${fees[o.id]&&fees[o.id].extra?'Change extra charge':'+ Extra charge'}</button></div>`:''}</div>`}).join(''):'<p style="color:var(--mute);padding:12px 16px">No stock taken out in this period.</p>';
   window.__groups=gs;
   // catch-up box: orders by others since you last looked
-  const seen=+(lsGet('porcelain-seen')||0),fresh=(isAdmin||isLead)?orders.filter(o=>+new Date(o.created_at)>seen&&o.user_id!==me.id):[];
+  const seen=+(lsGet('porcelain-seen')||0),fresh=(isAdmin||isMgr)?orders.filter(o=>+new Date(o.created_at)>seen&&o.user_id!==me.id):[];
   if(fresh.length&&seen){$('#alert').hidden=false;const l=fresh[0];
     $('#alT').textContent=`${fresh.length} new order${fresh.length>1?'s':''}. Latest: ${l.taken_by} for ${l.customer}, ${when(l.created_at)}.`;document.title=`(${fresh.length}) Euro Arab Stock`}
   else{$('#alert').hidden=true;document.title='Euro Arab Stock';if(!seen)lsSet('porcelain-seen',String(Date.now()))}
@@ -684,8 +684,8 @@ async function loadTeam(){loadAreaEditor();
   const topt=cur=>`<option value="">No company</option>`+teams.map(t=>`<option value="${esc(t.id)}"${t.id===cur?' selected':''}>${esc(t.name)}</option>`).join('');
   const waiting=people.filter(p=>p.approved===false);
   $('#team').innerHTML=(waiting.length?`<div class="waitbox"><b>Waiting for your approval</b><small>Made their own account. Pick their company, then approve. Until then they can't see the stock or take anything out.</small>${waiting.map(p=>`<div class="prow2" data-wid="${esc(p.id)}"><div><b>${esc(p.full_name||p.username)}</b><br><small style="color:var(--mute)">username: ${esc(p.username)} · signed up ${esc(when(p.created_at))}</small>${p.asked_company?`<br><span class="asked">Says their company: <b>${esc(p.asked_company)}</b></span>`:''}</div><div class="ctl"><select class="sel" data-wco aria-label="Put in company">${`<option value="">No company</option>`+teams.map(t=>`<option value="${esc(t.id)}"${guessCo(p.asked_company)===t.id?' selected':''}>${esc(t.name)}</option>`).join('')}</select><button class="btn sm pri" data-tap="${esc(p.id)}">Approve</button><button class="btn sm bout" data-td="${esc(p.id)}">Remove</button></div></div>`).join('')}</div>`:'')+people.filter(p=>p.approved!==false).map(p=>{const you=p.id===me.id;
-    return `<div class="prow2" data-pid="${esc(p.id)}"><div><b>${esc(p.full_name||p.username)}</b><span class="rb ${esc(p.role)}">${ROLE_NAME[p.role]||p.role}</span>${p.team_id?`<span class="tm">${esc(teamName(p.team_id))}</span>`:''}<br><small style="color:var(--mute)">Username: ${esc(p.username)}${you?' · you':''}${p.role==='lead'&&!p.team_id?' · <span class="low">pick a company so they can see it</span>':''}</small></div>
-      <div class="ctl"><select class="sel" data-role aria-label="Role">${['admin','lead','staff'].map(r=>`<option value="${r}"${r===p.role?' selected':''}>${ROLE_NAME[r]}</option>`).join('')}</select>
+    return `<div class="prow2" data-pid="${esc(p.id)}"><div><b>${esc(p.full_name||p.username)}</b><span class="rb ${esc(p.role)}">${ROLE_NAME[p.role]||p.role}</span>${p.team_id?`<span class="tm">${esc(teamName(p.team_id))}</span>`:''}<br><small style="color:var(--mute)">Username: ${esc(p.username)}${you?' · you':''}${(p.role==='lead'||p.role==='sub')&&!p.team_id?' · <span class="low">pick a company so they can see it</span>':''}</small></div>
+      <div class="ctl"><select class="sel" data-role aria-label="Role">${['admin','lead','sub','staff'].map(r=>`<option value="${r}"${r===p.role?' selected':''}>${ROLE_NAME[r]}</option>`).join('')}</select>
       <select class="sel" data-team aria-label="Team">${topt(p.team_id)}</select>
       ${you?'':`<button class="btn sm" data-tp="${esc(p.id)}">New password</button><button class="btn sm bout" data-td="${esc(p.id)}">Remove</button>`}</div></div>`}).join('');
   if(goWait){goWait=false;const w=document.querySelector('.waitbox');if(w)w.scrollIntoView({behavior:'smooth',block:'start'})}
@@ -716,11 +716,11 @@ $('#addPerson').addEventListener('click',()=>{
   open(`<h2>Add person</h2><form class="f" id="pf">
     <label>Name<input name="full_name" required placeholder="e.g. Karim Hassan"></label>
     <div class="two"><label>Username (for logging in)<input name="username" required autocapitalize="none" placeholder="karim"></label><label>Password<input name="password" required minlength="6" autocomplete="new-password"></label></div>
-    <label>Role<select name="role"><option value="staff">Staff — takes stock out, sees only their own</option><option value="lead">Company admin — sees only their company's stock-outs</option><option value="admin">Owner admin — controls everything</option></select></label>
+    <label>Role<select name="role"><option value="staff">Staff — takes stock out, sees only their own</option><option value="lead">Company admin — sees only their company's stock-outs</option><option value="sub">Company sub-owner — sees their company's stock-outs, no prices or money</option><option value="admin">Owner admin — controls everything</option></select></label>
     <label>Company<select name="team"><option value="">No company</option>${teams.map(t=>`<option value="${esc(t.id)}">${esc(t.name)}</option>`).join('')}</select></label>
     <div class="err" id="pe"></div><div class="row"><button type="button" class="btn" data-close>Cancel</button><button class="btn pri">Add</button></div></form>`);
   $('#pf').addEventListener('submit',async e=>{e.preventDefault();const f=e.target,btn=f.querySelector('.pri');
-    if(f.role.value==='lead'&&!f.team.value){$('#pe').textContent='Pick the company this company admin looks after.';return}
+    if((f.role.value==='lead'||f.role.value==='sub')&&!f.team.value){$('#pe').textContent='Pick the company this person looks after.';return}
     btn.disabled=true;const un=clean(f.username.value).toLowerCase();
     try{const r=await team({action:'create',full_name:clean(f.full_name.value),username:un,password:f.password.value,role:f.role.value==='admin'?'admin':'staff'});
       let id=r&&(r.id||(r.user&&r.user.id));
