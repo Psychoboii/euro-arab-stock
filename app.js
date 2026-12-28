@@ -11,8 +11,8 @@ const lsGet=k=>{try{return localStorage.getItem(k)}catch(e){return null}},lsSet=
 const COLORS=['#d9d4cc','#b9b3aa','#8e8a85','#e9e6df','#c7b299','#6e6a66','#a8b4b8','#efe9e0'];
 const DOMAIN='porcelain.example.com';
 
-let sb=null,me=null,isAdmin=false,isLead=false,isSub=false,isMgr=false,myName='',teams=[],people=[];
-const ROLE_NAME={admin:'Owner admin',lead:'Company admin',sub:'Company sub-owner',staff:'Staff'};
+let sb=null,me=null,isAdmin=false,isLead=false,isSub=false,isMgr=false,isViewer=false,myName='',teams=[],people=[];
+const ROLE_NAME={admin:'Owner admin',lead:'Company admin',sub:'Company sub-owner',staff:'Staff',viewer:'Viewer'};
 const teamName=id=>(teams.find(t=>t.id===id)||{}).name||'';
 let prices={},linePrice={},papers={},pays={},canPay=null,fees={},AREAS=['Sheikh Zayed','New Cairo','Masr El Gedida','El Shorouk','New Giza','Alexandria','North Coast','Other area'],AREA_FEE={};
 async function loadAreas(){const {data}=await sb.rpc('delivery_area_names');if(data&&data.length)AREAS=data.map(x=>typeof x==='string'?x:Object.values(x)[0]);
@@ -139,7 +139,7 @@ $('#logout').addEventListener('click',async()=>{await sb.auth.signOut();location
 async function boot(session){
   $('#login').hidden=true;
   const {data:prof}=await sb.from('profiles').select('*').eq('id',session.user.id).single();
-  me={id:session.user.id,...(prof||{})};isAdmin=me.role==='admin';isLead=me.role==='lead';isSub=me.role==='sub';isMgr=isLead||isSub;myName=me.full_name||me.username||'';
+  me={id:session.user.id,...(prof||{})};isAdmin=me.role==='admin';isLead=me.role==='lead';isSub=me.role==='sub';isMgr=isLead||isSub;isViewer=me.role==='viewer'||(isAdmin&&/[?&]view=viewer\b/.test(location.search));document.body.classList.toggle('viewer',isViewer);myName=me.full_name||me.username||'';
   if(!isAdmin&&prof&&prof.approved===false){$('#login').hidden=false;$('#lf').hidden=true;$('#sf').hidden=true;$('#wf').hidden=false;
     $('#wfT').textContent=`Hi ${myName}, your account is waiting for the owner to approve it. You can use the app as soon as the owner approves you.`;return}
   document.body.classList.toggle('staff',!isAdmin);document.body.classList.toggle('plain',!isAdmin&&!isLead);
@@ -155,7 +155,7 @@ async function boot(session){
     else{const r=fromDb(p.new),i=products.findIndex(x=>x.id===r.id);i<0?products.push(r):products[i]=r}
     render();
   }).subscribe();
-  if(!isAdmin&&!isMgr){loadReport()}
+  if(!isAdmin&&!isMgr&&!isViewer){loadReport()}
   checkPending();
   if(isMgr){
     await loadReport();
@@ -212,7 +212,11 @@ function render(){
     <td class="n" data-l="m² / box">${f2(sqmBox(p))}</td>
     <td class="n ${p.min&&b<=p.min?'low':''}" data-l="Cartons">${f2(b)}</td>
     <td class="n" data-l="m² in stock"><b>${f2(b*sqmBox(p))}</b></td>
-    <td><div class="acts">${isAdmin?`<button class="btn bin" data-a="in" data-id="${esc(p.id)}">In</button>`:''}${b>0?`<button class="btn bout" data-a="cart" data-id="${esc(p.id)}">${cart.some(c=>c.pid===p.id)?'In order ✓':'Take out'}</button>`:''}${isAdmin?`<button class="btn" data-a="edit" data-id="${esc(p.id)}">Edit</button>`:''}</div></td></tr>`}).join('');
+    <td><div class="acts">${isAdmin?`<button class="btn bin" data-a="in" data-id="${esc(p.id)}">In</button>`:''}${b>0&&!isViewer?`<button class="btn bout" data-a="cart" data-id="${esc(p.id)}">${cart.some(c=>c.pid===p.id)?'In order ✓':'Take out'}</button>`:''}${isAdmin?`<button class="btn" data-a="edit" data-id="${esc(p.id)}">Edit</button>`:''}</div></td></tr>`}).join('');
+  if(isViewer){$('#rows').innerHTML='';$('#vgrid').innerHTML=list.slice(0,600).map(p=>{const b=stock(p),src=bigSrc(p),sl=specLine(p);
+    return `<button class="vc" data-info="${esc(p.id)}" aria-label="${esc(p.name)}">${src?`<img class="vi" loading="lazy" src="${esc(src)}" alt="">`:`<span class="vi vn" style="background:${esc(p.color||'#d9d4cc')}"></span>`}
+      <span class="vt"><b>${esc(p.name)}</b><small>${p.len&&p.wid?esc(p.len)+' × '+esc(p.wid)+' cm':''}${p.group&&!grp?' · '+esc(p.group):''}</small>${sl?`<small class="vs">${esc(sl)}</small>`:''}
+      <span class="vq${b>0?'':' z'}"><b>${f2(b)}</b> cartons · <b>${f2(b*sqmBox(p))}</b> m²</span></span></button>`}).join('')}
   $('#empty').style.display=list.length?'none':'block';
   $('#empty').textContent=all.length?'No tiles match your search.':(isZ?'No tiles with 0 cartons.':(products.length?'Nothing in stock right now.':'Loading the stock…'));
   const vw=all.filter(p=>!grp||isZ||p.group===grp);
@@ -231,7 +235,7 @@ $('#fb').addEventListener('change',render);
 const SECS=['stock','report','history','team'];
 const fromHash=()=>{const h=location.hash.replace('#','');return SECS.includes(h)?h:'stock'};
 function showSec(t,quiet){
-  if(!SECS.includes(t)||(!isAdmin&&!['stock','report'].includes(t)))t='stock';
+  if(!SECS.includes(t)||(!isAdmin&&!['stock','report'].includes(t))||(isViewer&&t!=='stock'))t='stock';
   document.querySelectorAll('[data-sec]').forEach(el=>el.hidden=el.dataset.sec!==t);
   document.querySelectorAll('#tabs [data-t]').forEach(b=>{b.classList.toggle('on',b.dataset.t===t);b.setAttribute('aria-current',b.dataset.t===t?'page':'false')});
   if(location.hash.replace('#','')!==(t==='stock'?'':t))window.history.replaceState(null,'',t==='stock'?location.pathname+location.search:'#'+t);
@@ -248,6 +252,7 @@ const close=()=>ov.classList.remove('on');
 ov.addEventListener('click',e=>{if(e.target===ov||e.target.dataset.close!==undefined)close()});
 document.addEventListener('keydown',e=>{if(e.key==='Escape')close()});
 
+$('#vgrid').addEventListener('click',e=>{const c=e.target.closest('[data-info]');if(!c)return;const p=products.find(x=>x.id===c.dataset.info);if(p)infoDialog(p)});
 $('#rows').addEventListener('click',e=>{const ph=e.target.closest('[data-pic]');
   const inf=e.target.closest('[data-info]');
   if(ph||inf){const p=products.find(x=>x.id===(ph||inf).dataset[ph?'pic':'info']);if(p)infoDialog(p);return}
@@ -685,7 +690,7 @@ async function loadTeam(){loadAreaEditor();
   const waiting=people.filter(p=>p.approved===false);
   $('#team').innerHTML=(waiting.length?`<div class="waitbox"><b>Waiting for your approval</b><small>Made their own account. Pick their company, then approve. Until then they can't see the stock or take anything out.</small>${waiting.map(p=>`<div class="prow2" data-wid="${esc(p.id)}"><div><b>${esc(p.full_name||p.username)}</b><br><small style="color:var(--mute)">username: ${esc(p.username)} · signed up ${esc(when(p.created_at))}</small>${p.asked_company?`<br><span class="asked">Says their company: <b>${esc(p.asked_company)}</b></span>`:''}</div><div class="ctl"><select class="sel" data-wco aria-label="Put in company">${`<option value="">No company</option>`+teams.map(t=>`<option value="${esc(t.id)}"${guessCo(p.asked_company)===t.id?' selected':''}>${esc(t.name)}</option>`).join('')}</select><button class="btn sm pri" data-tap="${esc(p.id)}">Approve</button><button class="btn sm bout" data-td="${esc(p.id)}">Remove</button></div></div>`).join('')}</div>`:'')+people.filter(p=>p.approved!==false).map(p=>{const you=p.id===me.id;
     return `<div class="prow2" data-pid="${esc(p.id)}"><div><b>${esc(p.full_name||p.username)}</b><span class="rb ${esc(p.role)}">${ROLE_NAME[p.role]||p.role}</span>${p.team_id?`<span class="tm">${esc(teamName(p.team_id))}</span>`:''}<br><small style="color:var(--mute)">Username: ${esc(p.username)}${you?' · you':''}${(p.role==='lead'||p.role==='sub')&&!p.team_id?' · <span class="low">pick a company so they can see it</span>':''}</small></div>
-      <div class="ctl"><select class="sel" data-role aria-label="Role">${['admin','lead','sub','staff'].map(r=>`<option value="${r}"${r===p.role?' selected':''}>${ROLE_NAME[r]}</option>`).join('')}</select>
+      <div class="ctl"><select class="sel" data-role aria-label="Role">${['admin','lead','sub','staff','viewer'].map(r=>`<option value="${r}"${r===p.role?' selected':''}>${ROLE_NAME[r]}</option>`).join('')}</select>
       <select class="sel" data-team aria-label="Team">${topt(p.team_id)}</select>
       ${you?'':`<button class="btn sm" data-tp="${esc(p.id)}">New password</button><button class="btn sm bout" data-td="${esc(p.id)}">Remove</button>`}</div></div>`}).join('');
   if(goWait){goWait=false;const w=document.querySelector('.waitbox');if(w)w.scrollIntoView({behavior:'smooth',block:'start'})}
@@ -716,7 +721,7 @@ $('#addPerson').addEventListener('click',()=>{
   open(`<h2>Add person</h2><form class="f" id="pf">
     <label>Name<input name="full_name" required placeholder="e.g. Karim Hassan"></label>
     <div class="two"><label>Username (for logging in)<input name="username" required autocapitalize="none" placeholder="karim"></label><label>Password<input name="password" required minlength="6" autocomplete="new-password"></label></div>
-    <label>Role<select name="role"><option value="staff">Staff — takes stock out, sees only their own</option><option value="lead">Company admin — sees only their company's stock-outs</option><option value="sub">Company sub-owner — sees their company's stock-outs, no prices or money</option><option value="admin">Owner admin — controls everything</option></select></label>
+    <label>Role<select name="role"><option value="staff">Staff — takes stock out, sees only their own</option><option value="lead">Company admin — sees only their company's stock-outs</option><option value="sub">Company sub-owner — sees their company's stock-outs, no prices or money</option><option value="viewer">Viewer — only looks at the tiles and stock, can't take anything out</option><option value="admin">Owner admin — controls everything</option></select></label>
     <label>Company<select name="team"><option value="">No company</option>${teams.map(t=>`<option value="${esc(t.id)}">${esc(t.name)}</option>`).join('')}</select></label>
     <div class="err" id="pe"></div><div class="row"><button type="button" class="btn" data-close>Cancel</button><button class="btn pri">Add</button></div></form>`);
   $('#pf').addEventListener('submit',async e=>{e.preventDefault();const f=e.target,btn=f.querySelector('.pri');

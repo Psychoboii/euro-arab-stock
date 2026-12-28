@@ -123,6 +123,7 @@ td.n,th.n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
       <thead><tr><th>Tile</th><th>Size (cm)</th><th class="n">m² / box</th><th class="n">Boxes</th><th class="n">m² in stock</th><th></th></tr></thead>
       <tbody id="rows"></tbody>
     </table>
+    <div class="vgrid" id="vgrid"></div>
     <div class="empty" id="empty">Loading your stock…</div>
   </div>
 </div>
@@ -130,6 +131,19 @@ td.n,th.n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
 <style>
 .hist{margin:20px auto 48px}
 [data-sec][hidden]{display:none!important}
+.vgrid{display:none}
+.viewer .ledger table,.viewer #tabs,.viewer #copyBtn,.viewer #cartBar{display:none!important}
+.viewer .ledger{background:none;border:0;box-shadow:none}
+.viewer .vgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:14px;padding:4px 0 40px}
+.vc{display:flex;flex-direction:column;text-align:start;padding:0;border:1px solid var(--line);border-radius:16px;background:var(--panel);overflow:hidden;cursor:pointer;color:inherit;font:inherit;transition:transform .12s,box-shadow .12s}
+.vc:hover,.vc:focus-visible{transform:translateY(-2px);box-shadow:0 6px 18px rgba(0,0,0,.18)}
+.vi{display:block;width:100%;aspect-ratio:1/1;object-fit:cover;background:#e9e6df}
+.vt{display:flex;flex-direction:column;gap:3px;padding:10px 12px 12px}
+.vt>b{font-size:15px;line-height:1.25}
+.vt small{color:var(--mute);font-size:13px}
+.vt .vs{font-size:12px}
+.vq{margin-top:4px;font-size:14px}.vq b{font-size:15px}.vq.z{color:var(--mute)}
+@media(max-width:480px){.viewer .vgrid{grid-template-columns:repeat(2,1fr);gap:10px}.vt>b{font-size:14px}}
 .locrow{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.locrow small{color:var(--mute);font-size:12px;flex:1;min-width:180px}.pap{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 2px}.pap:empty{display:none}.papi{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:10px;padding:3px 4px 3px 8px;font-size:13px;max-width:100%}.papi>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:220px}.papi small{color:var(--mute)}
 .maplink{color:inherit;text-decoration:underline;white-space:nowrap}
 .okind{border:1px solid var(--line);border-radius:12px;padding:8px 12px 10px;margin:0;display:grid;gap:6px}.okind legend{font-weight:600;padding:0 4px}
@@ -290,6 +304,6 @@ body.hascart{padding-bottom:84px}
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <script src="config.js"></script>
-<script src="app.js?v=35"></script>
+<script src="app.js?v=36"></script>
 </body>
 </html>
