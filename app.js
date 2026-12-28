@@ -215,7 +215,7 @@ function render(){
     <td><div class="acts">${isAdmin?`<button class="btn bin" data-a="in" data-id="${esc(p.id)}">In</button>`:''}${b>0&&!isViewer?`<button class="btn bout" data-a="cart" data-id="${esc(p.id)}">${cart.some(c=>c.pid===p.id)?'In order ✓':'Take out'}</button>`:''}${isAdmin?`<button class="btn" data-a="edit" data-id="${esc(p.id)}">Edit</button>`:''}</div></td></tr>`}).join('');
   if(isViewer){$('#rows').innerHTML='';$('#vgrid').innerHTML=list.slice(0,600).map(p=>{const b=stock(p),src=bigSrc(p),sl=specLine(p);
     return `<button class="vc" data-info="${esc(p.id)}" aria-label="${esc(p.name)}">${src?`<img class="vi" loading="lazy" src="${esc(src)}" alt="">`:`<span class="vi vn" style="background:${esc(p.color||'#d9d4cc')}"></span>`}
-      <span class="vt"><b>${esc(p.name)}</b><small>${p.len&&p.wid?esc(p.len)+' × '+esc(p.wid)+' cm':''}${p.group&&!grp?' · '+esc(p.group):''}</small>${sl?`<small class="vs">${esc(sl)}</small>`:''}
+      <span class="vt"><b>${esc(p.name)}</b><small>${p.len&&p.wid?esc(p.len)+' × '+esc(p.wid)+' cm':''}${p.group&&!grp&&!/^\d+(\.\d+)?\s*x\s*\d/i.test(p.group)?' · '+esc(p.group):''}</small>${sl?`<small class="vs">${esc(sl)}</small>`:''}
       <span class="vq${b>0?'':' z'}"><b>${f2(b)}</b> cartons · <b>${f2(b*sqmBox(p))}</b> m²</span></span></button>`}).join('')}
   $('#empty').style.display=list.length?'none':'block';
   $('#empty').textContent=all.length?'No tiles match your search.':(isZ?'No tiles with 0 cartons.':(products.length?'Nothing in stock right now.':'Loading the stock…'));
