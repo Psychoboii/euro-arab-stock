@@ -476,7 +476,7 @@ function renderReport(){
   $('#moves').innerHTML=gs.length?gs.slice(0,300).map((o,gix)=>{const s=o.items.reduce((a,w)=>a+num(w.sqm),0),b=o.items.reduce((a,w)=>a+num(w.boxes),0),ov=o.items.reduce((a,w)=>a+(linePrice[w.id]?linePrice[w.id].a:0),0)+(o.state!=='expired'?feeOf(o):0);
     const dest=[o.kind==='delivery'?o.deliver_to:'',o.kind==='delivery'?o.area:'',o.address].filter(Boolean).filter((v,i,ar)=>ar.indexOf(v)===i).join(' · ');
     return `<div class="ord"><div class="ordtop"><b class="otk">${esc(o.taken_by)||'No name'}</b><span class="onum">order ${esc(code(o.code))}</span></div>
-      <div class="dest"><div class="dr"><span class="dl">Customer</span><b>${esc(o.customer)||'—'}</b></div>${dest?`<div class="dr"><span class="dl">${o.kind==='delivery'?'Deliver to':'Address'}</span><b>${esc(dest)}</b></div>`:''}${o.phone?`<div class="dr"><span class="dl">Phone</span><a class="dph" href="tel:${esc(String(o.phone).replace(/[^0-9+]/g,''))}">☎ ${esc(o.phone)}</a></div>`:''}</div>
+      <div class="dest"><div class="dr"><span class="dl">Customer</span><b>${esc(o.customer)||'—'}</b></div>${dest?`<div class="dr"><span class="dl">${o.kind==='delivery'?'Deliver to':'Address'}</span><b>${esc(dest)}</b></div>`:''}${o.phone?`<div class="dr"><span class="dl">Phone</span><a class="dph" href="tel:${esc(String(o.phone).replace(/[^0-9+]/g,''))}">☎ ${esc(o.phone)}</a></div>`:''}<div class="dshr"><button class="btn sm" data-share="${gix}">📤 Share</button></div></div>
       <div class="ordh"><div><small>${esc(when(o.created_at))}${isAdmin&&o.team_id&&teamName(o.team_id)?' · '+esc(teamName(o.team_id)):''}${o.note?' · '+esc(o.note):''}</small></div>
       <div class="ordt"><b>${b} ctn · ${f2(s)} m²</b>${SP&&o.state!=='expired'?`<b class="ov">${money(ov)}</b>`:''}<button class="btn sm" data-slip="${gix}">Print</button></div></div>
       <div class="kline">${kindBadge(o)}${o.state==='open'&&canManage(o)?`<span class="kact"><button class="btn sm" data-kch="${gix}">Change</button>${isAdmin?`<button class="btn sm pri" data-kdone="${gix}">${o.kind==='delivery'?'Mark delivered':'Mark collected'}</button>`:''}</span>`:''}${o.state==='open'&&!isAdmin?'<small class="ko">Waiting for the owner to confirm</small>':''}</div>
@@ -508,8 +508,19 @@ $('#moves').addEventListener('click',async e=>{
   const xf=e.target.closest('[data-xfee]');if(xf&&isAdmin){extraDialog(orders.find(x=>x.id===xf.dataset.xfee));return}
   const pb=e.target.closest('[data-pay]');if(pb&&canPay){payDialog(orders.find(x=>x.id===pb.dataset.pay));return}
   if(e.target.closest('[data-pap],[data-papx],[data-papadd]')){paperClick(e);return}
+  const sh=e.target.closest('[data-share]');if(sh){shareOrder((window.__groups||[])[+sh.dataset.share],sh);return}
   const b=e.target.closest('[data-slip]');if(!b)return;const o=(window.__groups||[])[+b.dataset.slip];if(o)printSlip({...o,order_items:o.items})});
 $('#rps').addEventListener('change',renderReport);$('#rpay').addEventListener('change',renderReport);
+async function shareOrder(o,btn){if(!o)return;
+  const dl=o.kind==='delivery';const where=[dl?o.deliver_to:'',dl?o.area:'',o.address].filter(Boolean).filter((v,i,a)=>a.indexOf(v)===i).join(' - ');
+  const lines=[`Euro Arab order ${code(o.code)}`,`Customer: ${o.customer||'-'}`];
+  if(o.phone)lines.push(`Phone: ${o.phone}`);
+  if(where)lines.push(`${dl?'Deliver to':'Address'}: ${where}`);
+  if(dl&&o.deliver_at)lines.push(`Delivery: ${dUTC(o.deliver_at)}`);
+  const text=lines.join('\n');
+  try{if(navigator.share){await navigator.share({text});return}}catch(e){if(e&&e.name==='AbortError')return}
+  try{await navigator.clipboard.writeText(text);const t=btn.textContent;btn.textContent='Copied ✓';setTimeout(()=>btn.textContent=t,1800)}catch(e){}
+  window.open('https://wa.me/?text='+encodeURIComponent(text),'_blank','noopener')}
 function feeDialog(o){if(!o||!isAdmin)return;const cur=fees[o.id]&&fees[o.id].fee||'',onList=AREAS.includes(o.area);
   open(`<h2>Delivery fee · order ${esc(code(o.code))}</h2><p style="margin:0 0 8px">${esc(o.customer)||'—'} · <b>${esc(o.area)}</b>${o.deliver_to?' · '+esc(o.deliver_to):''}</p>
   <form class="f" id="dff"><label>Delivery fee (EGP)<input name="fee" type="number" inputmode="decimal" min="0" step="1" required value="${cur}"></label>
