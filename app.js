@@ -476,7 +476,7 @@ function renderReport(){
   $('#moves').innerHTML=gs.length?gs.slice(0,300).map((o,gix)=>{const s=o.items.reduce((a,w)=>a+num(w.sqm),0),b=o.items.reduce((a,w)=>a+num(w.boxes),0),ov=o.items.reduce((a,w)=>a+(linePrice[w.id]?linePrice[w.id].a:0),0)+(o.state!=='expired'?feeOf(o):0);
     const dest=[o.kind==='delivery'?o.deliver_to:'',o.kind==='delivery'?o.area:'',o.address].filter(Boolean).filter((v,i,ar)=>ar.indexOf(v)===i).join(' · ');
     return `<div class="ord"><div class="ordtop"><b class="otk">${esc(o.taken_by)||'No name'}</b><span class="onum">order ${esc(code(o.code))}</span></div>
-      <div class="dest"><div class="dr"><span class="dl">Customer</span><b>${esc(o.customer)||'—'}</b></div>${dest?`<div class="dr"><span class="dl">${o.kind==='delivery'?'Deliver to':'Address'}</span><b>${esc(dest)}</b></div>`:''}${o.phone?`<div class="dr"><span class="dl">Phone</span><a class="dph" href="tel:${esc(String(o.phone).replace(/[^0-9+]/g,''))}">☎ ${esc(o.phone)}</a></div>`:''}<div class="dshr"><button class="btn sm" data-share="${gix}">📤 Share</button></div></div>
+      <div class="dest"><div class="dr"><span class="dl">Customer</span><b>${esc(o.customer)||'—'}</b></div>${dest?`<div class="dr"><span class="dl">${o.kind==='delivery'?'Deliver to':'Address'}</span><b>${esc(dest)}</b></div>`:''}${o.phone?`<div class="dr"><span class="dl">Phone</span><a class="dph" href="tel:${esc(String(o.phone).replace(/[^0-9+]/g,''))}">☎ ${esc(o.phone)}</a></div>`:''}${o.location?`<div class="dr"><span class="dl">Location</span><a class="dph" href="${esc(o.location)}" target="_blank" rel="noopener">📍 Open map</a></div>`:''}<div class="dshr"><button class="btn sm" data-share="${gix}">📤 Share</button></div></div>
       <div class="ordh"><div><small>${esc(when(o.created_at))}${isAdmin&&o.team_id&&teamName(o.team_id)?' · '+esc(teamName(o.team_id)):''}${o.note?' · '+esc(o.note):''}</small></div>
       <div class="ordt"><b>${b} ctn · ${f2(s)} m²</b>${SP&&o.state!=='expired'?`<b class="ov">${money(ov)}</b>`:''}<button class="btn sm" data-slip="${gix}">Print</button></div></div>
       <div class="kline">${kindBadge(o)}${o.state==='open'&&canManage(o)?`<span class="kact"><button class="btn sm" data-kch="${gix}">Change</button>${isAdmin?`<button class="btn sm pri" data-kdone="${gix}">${o.kind==='delivery'?'Mark delivered':'Mark collected'}</button>`:''}</span>`:''}${o.state==='open'&&!isAdmin?'<small class="ko">Waiting for the owner to confirm</small>':''}</div>
@@ -516,6 +516,7 @@ async function shareOrder(o,btn){if(!o)return;
   const lines=[`Euro Arab order ${code(o.code)}`,`Customer: ${o.customer||'-'}`];
   if(o.phone)lines.push(`Phone: ${o.phone}`);
   if(where)lines.push(`${dl?'Deliver to':'Address'}: ${where}`);
+  if(o.location)lines.push(`Location: ${o.location}`);
   if(dl&&o.deliver_at)lines.push(`Delivery: ${dUTC(o.deliver_at)}`);
   const text=lines.join('\n');
   try{if(navigator.share){await navigator.share({text});return}}catch(e){if(e&&e.name==='AbortError')return}
