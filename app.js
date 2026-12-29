@@ -478,7 +478,7 @@ function renderReport(){
     return `<div class="ord"><div class="ordtop"><b class="otk">${esc(o.taken_by)||'No name'}</b><span class="onum">order ${esc(code(o.code))}</span></div>
       <div class="dest"><div class="dr"><span class="dl">Customer</span><b>${esc(o.customer)||'—'}</b></div>${dest?`<div class="dr"><span class="dl">${o.kind==='delivery'?'Deliver to':'Address'}</span><b>${esc(dest)}</b></div>`:''}${o.phone?`<div class="dr"><span class="dl">Phone</span><a class="dph" href="tel:${esc(String(o.phone).replace(/[^0-9+]/g,''))}">☎ ${esc(o.phone)}</a></div>`:''}${o.location?`<div class="dr"><span class="dl">Location</span><a class="dph" href="${esc(o.location)}" target="_blank" rel="noopener">📍 Open map</a></div>`:''}<div class="dshr"><button class="btn sm" data-share="${gix}">📤 Share</button></div></div>
       <div class="ordh"><div><small>${esc(when(o.created_at))}${isAdmin&&o.team_id&&teamName(o.team_id)?' · '+esc(teamName(o.team_id)):''}${o.note?' · '+esc(o.note):''}</small></div>
-      <div class="ordt"><b>${b} ctn · ${f2(s)} m²</b>${SP&&o.state!=='expired'?`<b class="ov">${money(ov)}</b>`:''}<button class="btn sm" data-slip="${gix}">Print</button></div></div>
+      <div class="ordt"><b>${b} ctn · ${f2(s)} m²</b>${SP&&o.state!=='expired'?`<b class="ov">${money(ov)}</b>`:''}<button class="btn sm" data-slip="${gix}">Print</button><button class="btn sm" data-shtiles="${gix}">📦 Share tiles</button></div></div>
       <div class="kline">${kindBadge(o)}${o.state==='open'&&canManage(o)?`<span class="kact"><button class="btn sm" data-kch="${gix}">Change</button>${isAdmin?`<button class="btn sm pri" data-kdone="${gix}">${o.kind==='delivery'?'Mark delivered':'Mark collected'}</button>`:''}</span>`:''}${o.state==='open'&&!isAdmin?'<small class="ko">Waiting for the owner to confirm</small>':''}</div>
       <div class="chkl">${o.checked_at?`<span class="chk">✓ Checked by ${esc(o.checked_by||'owner')} · ${esc(when(o.checked_at))}</span>`:isAdmin?`<button class="btn sm chkb" data-chk="${esc(o.id)}">✓ Mark as checked</button>`:''}</div>
       ${payBadge(o)}
@@ -508,9 +508,20 @@ $('#moves').addEventListener('click',async e=>{
   const xf=e.target.closest('[data-xfee]');if(xf&&isAdmin){extraDialog(orders.find(x=>x.id===xf.dataset.xfee));return}
   const pb=e.target.closest('[data-pay]');if(pb&&canPay){payDialog(orders.find(x=>x.id===pb.dataset.pay));return}
   if(e.target.closest('[data-pap],[data-papx],[data-papadd]')){paperClick(e);return}
+  const st=e.target.closest('[data-shtiles]');if(st){shareTiles((window.__groups||[])[+st.dataset.shtiles],st);return}
   const sh=e.target.closest('[data-share]');if(sh){shareOrder((window.__groups||[])[+sh.dataset.share],sh);return}
   const b=e.target.closest('[data-slip]');if(!b)return;const o=(window.__groups||[])[+b.dataset.slip];if(o)printSlip({...o,order_items:o.items})});
 $('#rps').addEventListener('change',renderReport);$('#rpay').addEventListener('change',renderReport);
+async function sendText(text,btn){
+  try{if(navigator.share){await navigator.share({text});return}}catch(e){if(e&&e.name==='AbortError')return}
+  try{await navigator.clipboard.writeText(text);const t=btn.textContent;btn.textContent='Copied ✓';setTimeout(()=>btn.textContent=t,1800)}catch(e){}
+  window.open('https://wa.me/?text='+encodeURIComponent(text),'_blank','noopener')}
+function shareTiles(o,btn){if(!o)return;const ws=o.items||[];
+  const kind=o.kind==='delivery'?`Delivery ${o.deliver_at?dUTC(o.deliver_at):''}`.trim():o.kind==='reserved'?'Reserved (customer collects)':'Pick up';
+  const lines=[`Euro Arab order ${code(o.code)} - tiles going out`,`Customer: ${o.customer||'-'}`,kind,''];
+  ws.forEach((w,i)=>lines.push(`${i+1}. ${w.tile} - ${f2(num(w.boxes))} cartons`));
+  lines.push('',`Total: ${f2(ws.reduce((a,w)=>a+num(w.boxes),0))} cartons`);
+  sendText(lines.join('\n'),btn)}
 async function shareOrder(o,btn){if(!o)return;
   const dl=o.kind==='delivery';const where=[dl?o.deliver_to:'',dl?o.area:'',o.address].filter(Boolean).filter((v,i,a)=>a.indexOf(v)===i).join(' - ');
   const lines=[`Euro Arab order ${code(o.code)}`,`Customer: ${o.customer||'-'}`];
