@@ -248,7 +248,11 @@ body.hascart{padding-bottom:84px}
 .dshr{display:flex;justify-content:flex-end;margin-top:2px}
 .ordi{padding-top:8px!important;padding-bottom:8px!important}
 .ordi+.ordi{border-top:1px solid color-mix(in srgb,var(--ink) 30%,transparent)}
-.ordi>span:first-child{font-weight:600}.ord:last-child{border-bottom:0}
+.ordi>span:first-child{font-weight:600}
+.trow,.prow2,.prow,#rows>tr>td{border-bottom:2px solid color-mix(in srgb,var(--ink) 30%,transparent)!important}
+.trow:last-child,.prow2:last-child,.prow:last-child,#rows>tr:last-child>td{border-bottom:0!important}
+.trow,.prow2,.prow{padding-top:14px!important;padding-bottom:14px!important}
+@media(max-width:760px){#rows>tr>td{border-bottom:0!important}#rows>tr{border-bottom:2px solid color-mix(in srgb,var(--ink) 30%,transparent)!important;padding-top:16px!important;padding-bottom:16px!important}#rows>tr:last-child{border-bottom:0!important}}.ord:last-child{border-bottom:0}
 .ordh{display:flex;justify-content:space-between;gap:12px;align-items:start;margin-bottom:6px}.ordh small{color:var(--mute)}.ordh .cust{color:var(--ink)}
 .ordt{display:flex;gap:10px;align-items:center;flex-wrap:wrap;justify-content:flex-end;text-align:right}.ordt b{white-space:nowrap}
 .ordi{display:flex;justify-content:space-between;gap:12px;padding:3px 0 3px 12px;border-left:3px solid var(--grout);font-size:15px}.ordi .q{white-space:nowrap;font-variant-numeric:tabular-nums}
@@ -316,6 +320,6 @@ body.hascart{padding-bottom:84px}
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <script src="config.js"></script>
-<script src="app.js?v=43"></script>
+<script src="app.js?v=44"></script>
 </body>
 </html>
